@@ -1,5 +1,11 @@
 # Release History
 
+### Version: v7.14 [29-Nov-2026]
+
+Fixed:
+* Tools **voucher-receipt**, **voucher-payment**, and **voucher-contra** was not handling instrument date field leading to error while generating voucher XML, now corrected by handling of date conversion [#49](https://github.com/dhananjay1405/tally-mcp-server/issues/49)
+* When acting as remote MCP server, session was getting expired after 1 hour triggering authorization, which is now handled using refresh token implementation of oAuth specification [#48](https://github.com/dhananjay1405/tally-mcp-server/issues/48)
+
 ### Version: v7.13 [24-Nov-2026]
 
 Added:

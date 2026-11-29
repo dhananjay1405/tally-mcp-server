@@ -20,7 +20,8 @@ const authPassword = process.env.PASSWORD || 'password';
 interface RegisteredClient {
   client_id: string;
   client_name: string;
-  client_secret: string;
+  client_secret?: string;
+  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'none';
   redirect_uris: string[];
 }
 
@@ -39,9 +40,10 @@ interface AccessToken {
   expires_at: number;
 }
 
-const registeredClients: { [client_id: string]: RegisteredClient } = {};
-const authorizationCodes: { [code: string]: AuthorizationCode } = {};
-const accessTokens: { [token: string]: AccessToken } = {};
+const registeredClients: { [client_id: string]: RegisteredClient } = Object.create(null);
+const authorizationCodes: { [code: string]: AuthorizationCode } = Object.create(null);
+const accessTokens: { [token: string]: AccessToken } = Object.create(null);
+const refreshTokens = new Map<string, string>();
 
 const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {};
 
@@ -64,14 +66,14 @@ setInterval(() => {
 
   // Clean expired auth codes
   for (const [code, data] of Object.entries(authorizationCodes)) {
-    if (data.expires_at < now) {
+    if (data.expires_at <= now) {
       delete authorizationCodes[code];
     }
   }
 
   // Clean expired access tokens
   for (const [token, data] of Object.entries(accessTokens)) {
-    if (data.expires_at < now) {
+    if (data.expires_at <= now) {
       delete accessTokens[token];
     }
   }
@@ -103,7 +105,7 @@ const handleMcpRequest = async (req: express.Request, res: express.Response) => 
   const token = authHeader.split(' ')[1];
   const tokenData = accessTokens[token];
 
-  if (!tokenData || tokenData.expires_at < Date.now()) {
+  if (!tokenData || tokenData.expires_at <= Date.now()) {
     handleUnauthorized();
     return;
   }
@@ -200,8 +202,8 @@ const handleOAuthAuthorizationServer = (req: express.Request, res: express.Respo
       registration_endpoint: `${mcpDomain}/register`,
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
-      grant_types_supported: ['authorization_code'],
-      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
       code_challenge_methods_supported: ['S256']
     }
   );
@@ -213,18 +215,23 @@ app.get('/.well-known/oauth-authorization-server', handleOAuthAuthorizationServe
 
 app.post('/register', (req, res) => {
   const clientId = generateSecureToken(16);
-  const clientSecret = generateSecureToken(32);
   const clientName = req.body['client_name'] || 'Unnamed Client';
   const redirectUris = req.body['redirect_uris'] || [];
+  const authMethod = req.body['token_endpoint_auth_method'] || 'client_secret_basic';
 
   if (!Array.isArray(redirectUris) || redirectUris.length === 0) {
     return res.status(400).json({ error: 'redirect_uris must be a non-empty array' });
   }
+  if (!['client_secret_basic', 'client_secret_post', 'none'].includes(authMethod)) {
+    return res.status(400).json({ error: 'invalid_client_metadata', error_description: 'Unsupported token endpoint authentication method' });
+  }
+  const clientSecret = authMethod === 'none' ? undefined : generateSecureToken(32);
 
   registeredClients[clientId] = {
     client_id: clientId,
     client_name: clientName,
     client_secret: clientSecret,
+    token_endpoint_auth_method: authMethod,
     redirect_uris: redirectUris
   };
 
@@ -232,6 +239,7 @@ app.post('/register', (req, res) => {
     client_id: clientId,
     client_name: clientName,
     client_secret: clientSecret,
+    token_endpoint_auth_method: authMethod,
     redirect_uris: redirectUris
   });
 });
@@ -321,96 +329,116 @@ app.get('/authorize', async (req, res) => {
 });
 
 app.post('/token', (req, res) => {
-
   const grantType = req.body['grant_type'];
   const code = req.body['code'];
   const redirectUri = req.body['redirect_uri'];
   let clientId = req.body['client_id'];
+  let clientSecret = req.body['client_secret'];
   const codeVerifier = req.body['code_verifier'];
+  const authHeader = req.headers['authorization'];
 
-  if(!clientId) {
-    //check for client authentication in Authorization header
-    const authHeader = req.headers['authorization'] as string | undefined;
-    if (!authHeader || !authHeader.startsWith('Basic ')) {
-      return res.status(401).json({
-        error: 'invalid_client',
-        error_description: 'No client authentication provided'
+  res.set('Cache-Control', 'no-store');
+  res.set('Pragma', 'no-cache');
+
+  if (authHeader) {
+    if (!authHeader.startsWith('Basic ') || clientId || clientSecret) {
+      return res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client authentication' });
+    }
+    const credentials = Buffer.from(authHeader.slice(6), 'base64').toString('utf-8');
+    const separator = credentials.indexOf(':');
+    if (separator < 0) {
+      return res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client authentication' });
+    }
+    clientId = credentials.slice(0, separator);
+    clientSecret = credentials.slice(separator + 1);
+  }
+
+  const client = typeof clientId === 'string' ? registeredClients[clientId] : undefined;
+  if (!client ||
+      (client.token_endpoint_auth_method === 'none' && (authHeader || clientSecret)) ||
+      (client.token_endpoint_auth_method === 'client_secret_basic' && (!authHeader || clientSecret !== client.client_secret)) ||
+      (client.token_endpoint_auth_method === 'client_secret_post' && (authHeader || clientSecret !== client.client_secret))) {
+    return res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client authentication' });
+  }
+
+  if (grantType === 'refresh_token') {
+    const refreshToken = req.body['refresh_token'];
+    if (typeof refreshToken !== 'string' || !refreshToken) {
+      return res.status(400).json({ error: 'invalid_request', error_description: 'Missing refresh token' });
+    }
+    if (refreshTokens.get(refreshToken) !== client.client_id) {
+      return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid refresh token' });
+    }
+    refreshTokens.delete(refreshToken);
+  } else if (grantType === 'authorization_code') {
+    // Validate required parameters
+    if (typeof code !== 'string' || typeof redirectUri !== 'string' || typeof codeVerifier !== 'string' ||
+        !code || !redirectUri || !codeVerifier) {
+      return res.status(400).json({
+        error: 'invalid_request',
+        error_description: 'Missing required parameters'
       });
     }
-    const base64Credentials = authHeader.split(' ')[1];
-    const credentials = Buffer.from(base64Credentials, 'base64').toString('utf-8');
-    const [authClientId, authClientSecret] = credentials.split(':');
-    clientId = authClientId;
-  }
 
-  // Validate grant type
-  if (grantType !== 'authorization_code') {
+    // Validate authorization code
+    const authCode = authorizationCodes[code];
+    if (!authCode) {
+      return res.status(400).json({
+        error: 'invalid_grant',
+        error_description: 'Invalid or expired authorization code'
+      });
+    }
+
+    // Check expiration
+    if (authCode.expires_at <= Date.now()) {
+      delete authorizationCodes[code];
+      return res.status(400).json({
+        error: 'invalid_grant',
+        error_description: 'Authorization code expired'
+      });
+    }
+
+    // Validate client and redirect URI match
+    if (authCode.client_id !== clientId || authCode.redirect_uri !== redirectUri) {
+      return res.status(400).json({
+        error: 'invalid_grant',
+        error_description: 'Authorization code mismatch'
+      });
+    }
+
+    // Verify PKCE
+    if (!verifyPKCE(codeVerifier, authCode.code_challenge, authCode.code_challenge_method)) {
+      return res.status(400).json({
+        error: 'invalid_grant',
+        error_description: 'Invalid code verifier'
+      });
+    }
+
+    // Delete the used authorization code
+    delete authorizationCodes[code];
+  } else {
     return res.status(400).json({
       error: 'unsupported_grant_type',
-      error_description: 'Only authorization_code grant type is supported'
+      error_description: 'Only authorization_code and refresh_token grant types are supported'
     });
   }
 
-  // Validate required parameters
-  if (!code || !redirectUri || !clientId || !codeVerifier) {
-    return res.status(400).json({
-      error: 'invalid_request',
-      error_description: 'Missing required parameters'
-    });
-  }
-
-  // Validate authorization code
-  const authCode = authorizationCodes[code];
-  if (!authCode) {
-    return res.status(400).json({
-      error: 'invalid_grant',
-      error_description: 'Invalid or expired authorization code'
-    });
-  }
-
-  // Check expiration
-  if (authCode.expires_at < Date.now()) {
-    delete authorizationCodes[code];
-    return res.status(400).json({
-      error: 'invalid_grant',
-      error_description: 'Authorization code expired'
-    });
-  }
-
-  // Validate client and redirect URI match
-  if (authCode.client_id !== clientId || authCode.redirect_uri !== redirectUri) {
-    return res.status(400).json({
-      error: 'invalid_grant',
-      error_description: 'Authorization code mismatch'
-    });
-  }
-
-  // Verify PKCE
-  if (!verifyPKCE(codeVerifier, authCode.code_challenge, authCode.code_challenge_method)) {
-    return res.status(400).json({
-      error: 'invalid_grant',
-      error_description: 'Invalid code verifier'
-    });
-  }
-
-  // Delete the used authorization code
-  delete authorizationCodes[code];
-
-  // Generate access token
   const accessToken = generateSecureToken(32);
+  const refreshToken = generateSecureToken(32);
   const expiresIn = 3600; // 1 hour
 
   accessTokens[accessToken] = {
     token: accessToken,
-    client_id: clientId,
+    client_id: client.client_id,
     expires_at: Date.now() + (expiresIn * 1000)
   };
+  refreshTokens.set(refreshToken, client.client_id);
 
   res.json({
     access_token: accessToken,
     token_type: 'Bearer',
     expires_in: expiresIn,
-    refresh_token: accessToken
+    refresh_token: refreshToken
   });
 });
 

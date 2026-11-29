@@ -953,6 +953,14 @@ export async function registerMcpServer() {
                         bankAllocations: args.vouchers[i].bankAllocations
                     });
                 }
+                // check if valid date is entered for instrumentdate in each voucher and convert it to the date if found
+                for (const voucher of lstTargetVouchers) {
+                    // iterate through each allocation under first accounting entry to check instrument date
+                    for (const allocation of voucher.accountingEntry[0].bankAllocations || []) {
+                        const instrumentDate = typeof allocation.instrumentDate === 'string' ? (utility.Date.parse(allocation.instrumentDate, 'yyyy-MM-dd') || undefined) : undefined;
+                        allocation.instrumentDate = instrumentDate;
+                    }
+                }
                 // validate if all the ledger names exist in the system before proceeding by iterating through individual vouchers and accountingEntry lines
                 let lstLedgerNames = args.vouchers.map(v => v.accountingEntry.map(e => e.ledgerName)).flat();
                 let invalidLedgerNames = await validateLedgers(lstLedgerNames, args.targetCompany);
@@ -1083,6 +1091,14 @@ export async function registerMcpServer() {
                         bankAllocations: args.vouchers[i].bankAllocations
                     });
                 }
+                // check if valid date is entered for instrumentdate in each voucher and convert it to the date if found
+                for (const voucher of lstTargetVouchers) {
+                    // iterate through each allocation under first accounting entry to check instrument date
+                    for (const allocation of voucher.accountingEntry[0].bankAllocations || []) {
+                        const instrumentDate = typeof allocation.instrumentDate === 'string' ? (utility.Date.parse(allocation.instrumentDate, 'yyyy-MM-dd') || undefined) : undefined;
+                        allocation.instrumentDate = instrumentDate;
+                    }
+                }
                 // validate if all the ledger names exist in the system before proceeding by iterating through individual vouchers and accountingEntry lines
                 let lstLedgerNames = args.vouchers.map(v => v.accountingEntry.map(e => e.ledgerName)).flat();
                 let invalidLedgerNames = await validateLedgers(lstLedgerNames, args.targetCompany);
@@ -1179,6 +1195,19 @@ export async function registerMcpServer() {
                 }
                 // obtain list of ledgers under the primary group "Cash-in-Hand", "Bank Accounts", "Bank OD A/c", "Bank OCC A/c" for validation purposes
                 let lstCashBankLedgers = (await queryCollection('Ledger', ['Name'], new Map([["fltrIsCashBankLedger", '$$IsEqual:$_PrimaryGroup:"Cash-in-Hand" OR $$IsEqual:$_PrimaryGroup:"Bank Accounts" OR $$IsEqual:$_PrimaryGroup:"Bank OD A/c" OR $$IsEqual:$_PrimaryGroup:"Bank OCC A/c"']]), args.targetCompany)).map(l => l.Name);
+                // check if valid date is entered for instrumentdate in each voucher and convert it to the date if found
+                for (const voucher of lstTargetVouchers) {
+                    // iterate through each allocation under first accounting entry to check instrument date
+                    for (const allocation of voucher.accountingEntry[0].bankAllocations || []) {
+                        const instrumentDate = typeof allocation.instrumentDate === 'string' ? (utility.Date.parse(allocation.instrumentDate, 'yyyy-MM-dd') || undefined) : undefined;
+                        allocation.instrumentDate = instrumentDate;
+                    }
+                    // iterate through each allocation under second (last) accounting entry to check instrument date
+                    for (const allocation of voucher.accountingEntry[1].bankAllocations || []) {
+                        const instrumentDate = typeof allocation.instrumentDate === 'string' ? (utility.Date.parse(allocation.instrumentDate, 'yyyy-MM-dd') || undefined) : undefined;
+                        allocation.instrumentDate = instrumentDate;
+                    }
+                }
                 // check if the ledgers used in the vouchers are valid cash/bank ledgers
                 for (const voucher of lstTargetVouchers) {
                     for (const entry of voucher.accountingEntry) {
