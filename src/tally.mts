@@ -192,6 +192,7 @@ export async function queryCollection(targetCollection: string, lstFields: strin
         let objCollection: m.TallyCollectionDefinition = lstCollectionFields.filter(c => c.collection == targetCollection)[0]; //load collection definition
         let lstQueryFields = objCollection.fields.filter(f => lstFields.includes(f.name)); //filter fields based on user query
         objTemplateArgs.set('fields', lstQueryFields); //filter fields queried by user
+        objTemplateArgs.set('fetch', objCollection.fetch);
 
         if (lstFilters && lstFilters.size > 0) {
             let objFilters: m.TallyFilterDefinition[] = [];
@@ -220,7 +221,7 @@ export async function queryCollection(targetCollection: string, lstFields: strin
                     let _value = rowObj[field.name.toUpperCase()].toString();
                     let value: number | string | boolean | Date | null | undefined = undefined;
                     if (field.datatype == 'boolean')
-                        value = _value == 'Yes';
+                        value = _value == 'Yes' || _value == '1';
                     else if (field.datatype == 'number' || field.datatype == 'amount' || field.datatype == 'quantity' || field.datatype == 'rate')
                         value = parseFloat(_value);
                     else if (field.datatype == 'date')

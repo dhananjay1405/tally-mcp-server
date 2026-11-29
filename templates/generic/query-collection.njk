@@ -63,7 +63,9 @@
                         <TYPE>{{ collection }}</TYPE>
                         {% if filters.length %}
                         <FILTER>{% set comma = joiner() %}{% for filter in filters -%}{{ comma() }}fltr_{{ filter.name }}{%- endfor %}</FILTER>
-                        <FETCH>{% set comma = joiner() %}{% for field in fields -%}{{ comma() }}fld_{{ field.name }}{%- endfor %}</FETCH>
+                        {% endif %}
+                        {% if fetch or filters.length %}
+                        <FETCH>{% set comma = joiner() %}{% for name in fetch %}{{ comma() }}{{ name }}{% endfor %}{% if filters.length %}{% for field in fields -%}{{ comma() }}fld_{{ field.name }}{%- endfor %}{% endif %}</FETCH>
                         {% endif %}
                     </COLLECTION>
                     {% for filter in filters %}
