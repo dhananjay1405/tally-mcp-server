@@ -69,6 +69,28 @@ export const lstCollectionFields: m.TallyCollectionDefinition[] = [
         ]
     },
     {
+        collection: 'Voucher',
+        description: 'vouchers including cancelled and optional vouchers',
+        fields: [
+            { name: 'Guid', datatype: 'string' },
+            { name: 'Date', datatype: 'date' },
+            { name: 'VoucherTypeName', datatype: 'string' },
+            { name: 'VoucherNumber', datatype: 'string' },
+            { name: 'Reference', datatype: 'string' },
+            { name: 'ReferenceDate', datatype: 'date' },
+            { name: 'Narration', datatype: 'string' },
+            { name: 'PartyLedgerName', datatype: 'string' },
+            { name: 'PlaceOfSupply', datatype: 'string' },
+            { name: 'PartyGSTIN', datatype: 'string', description: 'GST number of the party on the voucher' },
+            { name: 'IsInvoice', datatype: 'boolean', expression: '$IsInvoice' },
+            { name: 'IsAccountingVoucher', datatype: 'boolean', expression: '$$IsAccountingVch:$VoucherTypeName' },
+            { name: 'IsInventoryVoucher', datatype: 'boolean', expression: '$$IsInventoryVch:$VoucherTypeName' },
+            { name: 'IsOrderVoucher', datatype: 'boolean', expression: '$$IsOrderVch:$VoucherTypeName' },
+            { name: 'IsCancelled', datatype: 'boolean', expression: '$IsCancelled' },
+            { name: 'IsOptional', datatype: 'boolean', expression: '$IsOptional' }
+        ]
+    },
+    {
         collection: 'Group',
         fields: [
             { name: 'Name', datatype: 'string' },
