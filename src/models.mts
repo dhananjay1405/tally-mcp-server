@@ -41,7 +41,6 @@ export interface TallyFilterDefinition {
 export interface TallyCollectionDefinition {
     collection: string;
     description?: string;
-    fetch?: string[];
     fields: TallyFieldDefinition[];
 }
 

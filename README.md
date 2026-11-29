@@ -198,7 +198,6 @@ Query result in tab-separated text format.
 
 ### query-collection
 Queries a Tally collection for selected fields and caches output in an in-memory table.
-The `Voucher` collection includes voucher details and GST information; cancelled and optional vouchers are included and exposed through `IsCancelled` and `IsOptional`.
 
 **Input**
 |Argument|Description|
