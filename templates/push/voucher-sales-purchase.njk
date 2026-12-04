@@ -30,7 +30,7 @@
                         <PARTYNAME>{{ voucher.partyLedger | escape }}</PARTYNAME>
                         <PARTYLEDGERNAME>{{ voucher.partyLedger | escape }}</PARTYLEDGERNAME>
                         <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
-                        <VCHENTRYMODE>Accounting Invoice</VCHENTRYMODE>
+                        <VCHENTRYMODE>{{ "Item Invoice" if voucher.inventoryEntry and voucher.inventoryEntry.length > 0 else "Accounting Invoice" }}</VCHENTRYMODE>
                         <ISINVOICE>Yes</ISINVOICE>
                         {% if voucher.narration != undefined and voucher.narration != "" %}
                         <NARRATION>{{ voucher.narration | escape }}</NARRATION>
@@ -62,6 +62,33 @@
                             {% endif %}
                         </LEDGERENTRIES.LIST>
                         {% endfor %}
+                        {% if voucher.inventoryEntry != undefined %}
+                        {% for inventoryLineItem in voucher.inventoryEntry %}
+                        <ALLINVENTORYENTRIES.LIST>
+                            <STOCKITEMNAME>{{ inventoryLineItem.stockItem | escape }}</STOCKITEMNAME>
+                            <ISDEEMEDPOSITIVE>{{ "Yes" if inventoryLineItem.amount < 0 else "No" }}</ISDEEMEDPOSITIVE>
+                            <RATE>{{ inventoryLineItem.rate }}/{{ inventoryLineItem.unit | escape }}</RATE>
+                            {% if inventoryLineItem.discountPercent != undefined %}
+                            <DISCOUNT>{{ inventoryLineItem.discountPercent }}</DISCOUNT>
+                            {% endif %}
+                            <AMOUNT>{{ inventoryLineItem.amount }}</AMOUNT>
+                            <ACTUALQTY>{{ inventoryLineItem.quantity }} {{ inventoryLineItem.unit | escape }}</ACTUALQTY>
+                            <BILLEDQTY>{{ inventoryLineItem.quantity }} {{ inventoryLineItem.unit | escape }}</BILLEDQTY>
+                            <BATCHALLOCATIONS.LIST>
+                                <GODOWNNAME>{{ inventoryLineItem.godown | escape }}</GODOWNNAME>
+                                <BATCHNAME>Primary Batch</BATCHNAME>
+                                <AMOUNT>{{ inventoryLineItem.amount }}</AMOUNT>
+                                <ACTUALQTY>{{ inventoryLineItem.quantity }} {{ inventoryLineItem.unit | escape }}</ACTUALQTY>
+                                <BILLEDQTY>{{ inventoryLineItem.quantity }} {{ inventoryLineItem.unit | escape }}</BILLEDQTY>
+                            </BATCHALLOCATIONS.LIST>
+                            <ACCOUNTINGALLOCATIONS.LIST>
+                                <LEDGERNAME>{{ inventoryLineItem.ledgerName | escape }}</LEDGERNAME>
+                                <ISDEEMEDPOSITIVE>{{ "Yes" if inventoryLineItem.amount < 0 else "No" }}</ISDEEMEDPOSITIVE>
+                                <AMOUNT>{{ inventoryLineItem.amount }}</AMOUNT>
+                            </ACCOUNTINGALLOCATIONS.LIST>
+                        </ALLINVENTORYENTRIES.LIST>
+                        {% endfor %}
+                        {% endif %}
                     </VOUCHER>
                 </TALLYMESSAGE>
                 {% endfor %}

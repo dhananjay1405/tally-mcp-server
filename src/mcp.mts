@@ -1467,7 +1467,7 @@ function registerVoucherSalesPurchase(mcpServer: McpServer, voucherParent: 'Sale
     toolName,
     {
       title: `${voucherParent} Voucher`,
-      description: `creates ${voucherParent.toLowerCase()} voucher(s) in Tally Prime in accounting invoice mode (ledgers only, without stock items), returns success count of created and / or altered records`,
+      description: `creates ${voucherParent.toLowerCase()} voucher(s) in Tally Prime as an item invoice when stock item lines are given (moves stock) or else as an accounting invoice (ledgers only), returns success count of created and / or altered records`,
       inputSchema: {
         targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
         vouchers: z.array(z.object({
@@ -1489,7 +1489,15 @@ function registerVoucherSalesPurchase(mcpServer: McpServer, voucherParent: 'Sale
           accountingEntry: z.array(z.object({
             ledgerName: z.string().describe(`ledger name like ${isSales ? 'sales' : 'purchase'} ledger, GST / tax ledgers, round off, validate it using list-master tool with collection as ledger`),
             amount: z.number().describe(`amount for the ledger, positive for credit and negative for debit, mostly it should be ${isSales ? 'positive' : 'negative'} since it represents the ${otherSide} portion of the voucher, except for discount, rounding or adjustment`)
-          })).min(1).describe(`${otherSide} portion of accounting entries for the voucher, other than the party ledger, total of the amount of accounting entry and party amount should be zero`)
+          })).optional().default([]).describe(`${otherSide} portion of accounting entries for the voucher, other than the party ledger and stock items, total of the amount of accounting entry, stock items and party amount should be zero`),
+          inventoryEntry: z.array(z.object({
+            stockItem: z.string().describe('stock item name, validate it using list-master tool with collection as stockitem'),
+            quantity: z.number().positive().describe('quantity in the base unit of the stock item'),
+            rate: z.number().min(0).describe('rate per base unit, before discount and tax'),
+            discountPercent: z.number().min(0).max(100).optional().describe('optional discount percent on the line'),
+            godown: z.string().optional().default('Main Location').describe('godown (location) of the stock, validate it using list-master tool with collection as godown'),
+            ledgerName: z.string().describe(`${isSales ? 'sales' : 'purchase'} ledger the line amount is posted to, validate it using list-master tool with collection as ledger`)
+          })).optional().describe(`optional stock item lines; when given the voucher is created in item invoice mode and stock ${isSales ? 'goes out of' : 'comes into'} the godown. line amount is quantity x rate less discount, which is ${isSales ? 'credit (positive)' : 'debit (negative)'} and counts towards the voucher total; put only tax, round off and other ledgers in accountingEntry`)
         }))
       },
       annotations: {
@@ -1539,6 +1547,14 @@ function registerVoucherSalesPurchase(mcpServer: McpServer, voucherParent: 'Sale
 
         for (const voucher of args.vouchers) {
 
+          // a voucher needs at least one ledger or stock item line besides the party
+          if (voucher.accountingEntry.length === 0 && (voucher.inventoryEntry ?? []).length === 0) {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: JSON.stringify(`accountingEntry or inventoryEntry must have at least one line for voucher: ${voucher.voucherNumber ?? voucher.date}`) }]
+            };
+          }
+
           // validate party amount side
           if (isSales ? voucher.partyAmount >= 0 : voucher.partyAmount <= 0) {
             return {
@@ -1576,8 +1592,33 @@ function registerVoucherSalesPurchase(mcpServer: McpServer, voucherParent: 'Sale
           });
         }
 
+        // validate stock items and godowns of stock item lines, then fill in unit and signed line amount
+        if (args.vouchers.some(v => (v.inventoryEntry ?? []).length > 0)) {
+          const lstStockItems = await queryCollection('StockItem', ['Name', 'Unit'], new Map<string, string>(), args.targetCompany);
+          const lstGodowns = (await queryCollection('Godown', ['Name'], new Map<string, string>(), args.targetCompany)).map(g => g.Name);
+          const lstErrors: string[] = [];
+          for (const voucher of lstTargetVouchers) {
+            for (const line of voucher.inventoryEntry ?? []) {
+              const objStockItem = lstStockItems.find(s => s.Name === line.stockItem);
+              if (!objStockItem) lstErrors.push(`invalid stock item: ${line.stockItem}`);
+              else if (!objStockItem.Unit) lstErrors.push(`stock item has no unit: ${line.stockItem}`);
+              if (!lstGodowns.includes(line.godown)) lstErrors.push(`invalid godown: ${line.godown}`);
+              line.unit = objStockItem?.Unit;
+              line.rate = Math.round(line.rate * 100) / 100;
+              const lineAmount = Math.round(line.quantity * line.rate * (100 - (line.discountPercent ?? 0))) / 100;
+              line.amount = isSales ? lineAmount : -lineAmount;
+            }
+          }
+          if (lstErrors.length > 0) {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: JSON.stringify(lstErrors.join('; ')) }]
+            };
+          }
+        }
+
         // validate if all the ledger names exist in the system
-        let lstLedgerNames = lstTargetVouchers.map(v => v.accountingEntry.map(e => e.ledgerName)).flat();
+        let lstLedgerNames = lstTargetVouchers.map(v => [...v.accountingEntry.map(e => e.ledgerName), ...(v.inventoryEntry ?? []).map(e => e.ledgerName)]).flat();
         let invalidLedgerNames: string[] = await validateLedgers(lstLedgerNames, args.targetCompany);
         if (invalidLedgerNames.length > 0) {
           return {
@@ -1594,13 +1635,13 @@ function registerVoucherSalesPurchase(mcpServer: McpServer, voucherParent: 'Sale
           }
         }
 
-        // validate if the total of accounting entries sum to zero for each voucher
+        // validate if the party, ledger and stock item lines sum to zero for each voucher
         for (const voucher of lstTargetVouchers) {
-          const isValid = await validateVoucherDebitCreditBalancing(voucher);
-          if (!isValid) {
+          const netDebitCredit = [...voucher.accountingEntry, ...(voucher.inventoryEntry ?? [])].reduce((sum, line) => sum + Math.round((line.amount ?? 0) * 100), 0);
+          if (netDebitCredit !== 0) {
             return {
               isError: true,
-              content: [{ type: 'text', text: JSON.stringify('accountingEntry Debit and Credit do not balance, amount must sum to zero') }]
+              content: [{ type: 'text', text: JSON.stringify(`Debit and Credit do not balance by ${netDebitCredit / 100} for voucher: ${voucher.voucherNumber ?? voucher.date}; party amount, accountingEntry and stock item line amounts (quantity x rate less discount) must sum to zero`) }]
             };
           }
         }

@@ -632,7 +632,7 @@ JSON result returned by import operation (success/failure details).
 Book a cash withdrawl of 5000 from HDF bank on 15-dec-2021 in tally
 
 ### voucher-sales
-Creates one or more Sales vouchers in Tally in accounting invoice mode (ledgers only, no stock items).
+Creates one or more Sales vouchers in Tally. With stock item lines the voucher is an item invoice and stock goes out of the godown; without them it is an accounting invoice (ledgers only).
 
 **Input**
 |Argument|Description|
@@ -654,7 +654,8 @@ Sales voucher object accepts following:
 |partyLedger|Party ledger, usually under `Sundry Debtors` (or a cash / bank ledger for a cash sale)|
 |partyAmount|Invoice total for the party ledger; must be negative (debit)|
 |billAllocations (optional)|Array of bill allocation objects for a bill-wise party ledger; the allocation amounts must sum to `partyAmount`|
-|accountingEntry|Array of other ledger entries (at least one), such as sales, GST and round-off ledgers; amounts must balance with `partyAmount` so the voucher total is zero|
+|accountingEntry (optional)|Array of other ledger entries, such as tax and round-off ledgers (and the sales ledger in an accounting invoice); together with `partyAmount` and stock item line amounts the voucher total must be zero|
+|inventoryEntry (optional)|Array of stock item lines; needs at least one line here or in `accountingEntry`|
 
 Bill allocation object accepts following:
 
@@ -664,6 +665,19 @@ Bill allocation object accepts following:
 |billType|One of `New Ref`, `Agst Ref`, `Advance`, `On Account`|
 |creditPeriodDays (optional)|Credit period in days|
 |amount|Allocation amount; positive is credit and negative is debit|
+
+Stock item line object accepts following:
+
+|Property|Description|
+|--|--|
+|stockItem|Stock item name|
+|quantity|Quantity in the stock item's base unit|
+|rate|Rate per base unit, before discount and tax|
+|discountPercent (optional)|Discount percent on the line|
+|godown (optional)|Godown of the stock; defaults to `Main Location`|
+|ledgerName|Sales ledger the line amount goes to|
+
+The line amount is quantity × rate less discount, posted as credit (positive).
 
 Accounting entry object accepts following:
 
@@ -678,8 +692,10 @@ JSON result returned by import operation (success/failure details).
 **Sample Prompt**
 Book a sales invoice INV-101 on 30-Nov-2026 to Ravi Traders for 1000 plus 18% GST (CGST and SGST), credit period 30 days, in tally
 
+Book sales invoice INV-102 to Ravi Traders: 100 Kgs Steel Rod 12mm at 62.50 less 2% and 50 Nos Bolt M8 at 3 from Warehouse 2, with 9% CGST and 9% SGST, in tally
+
 ### voucher-purchase
-Creates one or more Purchase vouchers in Tally in accounting invoice mode (ledgers only, no stock items).
+Creates one or more Purchase vouchers in Tally. With stock item lines the voucher is an item invoice and stock comes into the godown; without them it is an accounting invoice (ledgers only).
 
 **Input**
 |Argument|Description|
@@ -701,7 +717,8 @@ Purchase voucher object accepts following:
 |partyLedger|Party ledger, usually under `Sundry Creditors` (or a cash / bank ledger for a cash purchase)|
 |partyAmount|Invoice total for the party ledger; must be positive (credit)|
 |billAllocations (optional)|Array of bill allocation objects for a bill-wise party ledger; the allocation amounts must sum to `partyAmount`|
-|accountingEntry|Array of other ledger entries (at least one), such as purchase, GST and round-off ledgers; amounts must balance with `partyAmount` so the voucher total is zero|
+|accountingEntry (optional)|Array of other ledger entries, such as tax and round-off ledgers (and the purchase ledger in an accounting invoice); together with `partyAmount` and stock item line amounts the voucher total must be zero|
+|inventoryEntry (optional)|Array of stock item lines; needs at least one line here or in `accountingEntry`|
 
 Bill allocation object accepts following:
 
@@ -711,6 +728,19 @@ Bill allocation object accepts following:
 |billType|One of `New Ref`, `Agst Ref`, `Advance`, `On Account`|
 |creditPeriodDays (optional)|Credit period in days|
 |amount|Allocation amount; positive is credit and negative is debit|
+
+Stock item line object accepts following:
+
+|Property|Description|
+|--|--|
+|stockItem|Stock item name|
+|quantity|Quantity in the stock item's base unit|
+|rate|Rate per base unit, before discount and tax|
+|discountPercent (optional)|Discount percent on the line|
+|godown (optional)|Godown of the stock; defaults to `Main Location`|
+|ledgerName|Purchase ledger the line amount goes to|
+
+The line amount is quantity × rate less discount, posted as debit (negative).
 
 Accounting entry object accepts following:
 
@@ -724,6 +754,8 @@ JSON result returned by import operation (success/failure details).
 
 **Sample Prompt**
 Book purchase bill SS-778 dated 28-Nov-2026 from Shree Suppliers for 500 plus 18% GST (CGST and SGST) in tally
+
+Book purchase bill SS-779 from Shree Suppliers for 400 Nos Bolt M8 at 2.50 with 9% CGST and 9% SGST in tally
 
 ### set-company
 Sets active company context in Tally Prime.

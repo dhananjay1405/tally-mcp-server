@@ -133,11 +133,11 @@
     },
     {
       "name": "voucher-sales",
-      "description": "creates sales vouchers in Tally Prime in accounting invoice mode, with party bill allocations where applicable, and returns success count of created and / or altered records"
+      "description": "creates sales vouchers in Tally Prime, as item invoices with stock item lines or accounting invoices with ledgers only, with party bill allocations where applicable, and returns success count of created and / or altered records"
     },
     {
       "name": "voucher-purchase",
-      "description": "creates purchase vouchers in Tally Prime in accounting invoice mode, with party bill allocations where applicable, and returns success count of created and / or altered records"
+      "description": "creates purchase vouchers in Tally Prime, as item invoices with stock item lines or accounting invoices with ledgers only, with party bill allocations where applicable, and returns success count of created and / or altered records"
     },
     {
       "name": "set-company",
