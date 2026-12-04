@@ -21,14 +21,11 @@
                                 <NAME>{{ master.name | escape }}</NAME>
                             </NAME.LIST>
                         </LANGUAGENAME.LIST>
-                        {% if master.parent %}
+                        {% if master.parent !== undefined %}
                         <PARENT>{{ master.parent | escape }}</PARENT>
                         {% endif %}
-                        {% if master.openingBalance !== undefined %}
-                        <OPENINGBALANCE>{{ master.openingBalance }}</OPENINGBALANCE>
-                        {% endif %}
                         {% if master.category === undefined %}
-                        {% elif master.category == '' %}
+                        {% elif master.category == "" %}
                         <CATEGORY>&#4; Not Applicable</CATEGORY>
                         {% else %}
                         <CATEGORY>{{ master.category | escape }}</CATEGORY>
@@ -36,46 +33,44 @@
                         {% if master.unit %}
                         <BASEUNITS>{{ master.unit | escape }}</BASEUNITS>
                         {% endif %}
-                        {% if master.additionalunit %}
-                        <ADDITIONALUNITS>{{ master.additionalunit | escape }}</ADDITIONALUNITS>
+                        {% if master.openingQuantity !== undefined %}
+                        <OPENINGBALANCE>{{ master.openingQuantity }} {{ master.unit | escape }}</OPENINGBALANCE>
+                        <OPENINGRATE>{{ master.openingRate }}/{{ master.unit | escape }}</OPENINGRATE>
+                        <OPENINGVALUE>{{ master.openingValue }}</OPENINGVALUE>
                         {% endif %}
-                        {% if isGstApplicable === true %}
+                        {% if master.gstApplicable === true %}
                         <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>
-                        {% elif isGstApplicable === false %}
+                        {% elif master.gstApplicable === false %}
                         <GSTAPPLICABLE>&#4; Not Applicable</GSTAPPLICABLE>
-                        {% else %}
                         {% endif %}
-                        {% if master.gstdetails %}
+                        {% if master.gstDetails %}
                         <GSTDETAILS.LIST>
-                            <APPLICABLEFROM>{{ master.gstdetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>
-                            {% if master.gstdetails.rate === undefined %}
-                            <SRCOFGSTDETAILS>As per Company/Stock Group</SRCOFGSTDETAILS>
-                            {% else %}
-                            <SRCOFGSTDETAILS>As per Company/Stock Group</SRCOFGSTDETAILS>
+                            <APPLICABLEFROM>{{ master.gstDetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>
+                            <CALCULATIONTYPE>On Value</CALCULATIONTYPE>
+                            {% if master.gstDetails.hsnCode !== undefined %}
+                            <HSNCODE>{{ master.gstDetails.hsnCode | escape }}</HSNCODE>
                             {% endif %}
+                            <TAXABILITY>{{ master.gstDetails.taxability | escape }}</TAXABILITY>
+                            {% if master.gstDetails.taxability == "Taxable" %}
                             <STATEWISEDETAILS.LIST>
                                 <STATENAME>&#4; Any</STATENAME>
                                 <RATEDETAILS.LIST>
                                     <GSTRATEDUTYHEAD>CGST</GSTRATEDUTYHEAD>
                                     <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                                    <GSTRATE>{{ master.gstDetails.rate / 2 }}</GSTRATE>
                                 </RATEDETAILS.LIST>
                                 <RATEDETAILS.LIST>
                                     <GSTRATEDUTYHEAD>SGST/UTGST</GSTRATEDUTYHEAD>
                                     <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                                    <GSTRATE>{{ master.gstDetails.rate / 2 }}</GSTRATE>
                                 </RATEDETAILS.LIST>
                                 <RATEDETAILS.LIST>
                                     <GSTRATEDUTYHEAD>IGST</GSTRATEDUTYHEAD>
                                     <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
-                                </RATEDETAILS.LIST>
-                                <RATEDETAILS.LIST>
-                                    <GSTRATEDUTYHEAD>Cess</GSTRATEDUTYHEAD>
-                                    <GSTRATEVALUATIONTYPE>&#4; Not Applicable</GSTRATEVALUATIONTYPE>
-                                </RATEDETAILS.LIST>
-                                <RATEDETAILS.LIST>
-                                    <GSTRATEDUTYHEAD>State Cess</GSTRATEDUTYHEAD>
-                                    <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                                    <GSTRATE>{{ master.gstDetails.rate }}</GSTRATE>
                                 </RATEDETAILS.LIST>
                             </STATEWISEDETAILS.LIST>
+                            {% endif %}
                         </GSTDETAILS.LIST>
                         {% endif %}
                     </STOCKITEM>
