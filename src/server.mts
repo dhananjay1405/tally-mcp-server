@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import crypto from 'node:crypto';
@@ -17,10 +18,13 @@ app.use(express.urlencoded({ extended: true }));
 
 const authPassword = process.env.PASSWORD || 'password';
 
+// optional file to keep registered clients and tokens across server restarts (remote MCP server only)
+const sessionFile = process.env.SESSION_FILE ? path.resolve(process.env.SESSION_FILE) : '';
+
 interface RegisteredClient {
   client_id: string;
   client_name: string;
-  client_secret?: string;
+  client_secret_hash?: string; // SHA-256 of the client secret, the secret itself is never stored
   token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'none';
   redirect_uris: string[];
 }
@@ -35,15 +39,14 @@ interface AuthorizationCode {
 }
 
 interface AccessToken {
-  token: string;
   client_id: string;
   expires_at: number;
 }
 
 const registeredClients: { [client_id: string]: RegisteredClient } = Object.create(null);
 const authorizationCodes: { [code: string]: AuthorizationCode } = Object.create(null);
-const accessTokens: { [token: string]: AccessToken } = Object.create(null);
-const refreshTokens = new Map<string, string>();
+const accessTokens: { [tokenHash: string]: AccessToken } = Object.create(null); // keyed by SHA-256 of the access token
+const refreshTokens = new Map<string, string>(); // SHA-256 of the refresh token -> client_id
 
 const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {};
 
@@ -51,6 +54,50 @@ const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {};
 const generateSecureToken = (bytes: number = 32): string => {
   return crypto.randomBytes(bytes).toString('base64url');
 };
+
+// Helper function to hash tokens and client secrets, so that only hashes are kept in memory and in the session file
+const hashToken = (token: string): string => {
+  return crypto.createHash('sha256').update(token).digest('base64url');
+};
+
+// Load registered clients and tokens saved by an earlier run, if SESSION_FILE is set
+const loadSessions = (): void => {
+  if (!sessionFile || !fs.existsSync(sessionFile)) return;
+  try {
+    const saved = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
+    const now = Date.now();
+    for (const [clientId, client] of Object.entries<RegisteredClient>(saved.clients ?? {})) registeredClients[clientId] = client;
+    for (const [tokenHash, token] of Object.entries<AccessToken>(saved.accessTokens ?? {})) {
+      if (token.expires_at > now) accessTokens[tokenHash] = token;
+    }
+    for (const [tokenHash, clientId] of Object.entries<string>(saved.refreshTokens ?? {})) {
+      if (registeredClients[clientId]) refreshTokens.set(tokenHash, clientId);
+    }
+    console.log(`Loaded ${Object.keys(registeredClients).length} client(s) and their tokens from ${sessionFile}`);
+  } catch (err) {
+    console.error(`Unable to load session file ${sessionFile}, starting without saved sessions:`, err);
+  }
+};
+
+// Save registered clients and tokens, if SESSION_FILE is set; written to a temporary file first so a crash never leaves a half-written file
+const saveSessions = (): void => {
+  if (!sessionFile) return;
+  try {
+    const content = JSON.stringify({
+      version: 1,
+      clients: registeredClients,
+      accessTokens: accessTokens,
+      refreshTokens: Object.fromEntries(refreshTokens)
+    });
+    const tempFile = `${sessionFile}.tmp`;
+    fs.writeFileSync(tempFile, content, { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tempFile, sessionFile);
+  } catch (err) {
+    console.error(`Unable to save session file ${sessionFile}:`, err);
+  }
+};
+
+loadSessions();
 
 // Helper function to verify PKCE
 const verifyPKCE = (verifier: string, challenge: string, method: string): boolean => {
@@ -72,11 +119,14 @@ setInterval(() => {
   }
 
   // Clean expired access tokens
-  for (const [token, data] of Object.entries(accessTokens)) {
+  let isTokenRemoved = false;
+  for (const [tokenHash, data] of Object.entries(accessTokens)) {
     if (data.expires_at <= now) {
-      delete accessTokens[token];
+      delete accessTokens[tokenHash];
+      isTokenRemoved = true;
     }
   }
+  if (isTokenRemoved) saveSessions();
 
 }, 60000); // Run every minute
 
@@ -103,7 +153,7 @@ const handleMcpRequest = async (req: express.Request, res: express.Response) => 
 
   // Extract and validate token
   const token = authHeader.split(' ')[1];
-  const tokenData = accessTokens[token];
+  const tokenData = accessTokens[hashToken(token)];
 
   if (!tokenData || tokenData.expires_at <= Date.now()) {
     handleUnauthorized();
@@ -144,6 +194,18 @@ const handleMcpRequest = async (req: express.Request, res: express.Response) => 
     await mcpServer.connect(transport); // Connect the MCP server to the transport
 
   }
+  else if (sessionId) {
+    // Unknown session, for example after a server restart: as per MCP specification respond with 404, so that the client starts a new session
+    res.status(404).json({
+      jsonrpc: '2.0',
+      error: {
+        code: -32001,
+        message: 'Session not found',
+      },
+      id: null,
+    });
+    return;
+  }
   else {
     // Invalid request
     res.status(400).json({
@@ -166,8 +228,12 @@ app.post('/mcp', handleMcpRequest);
 // Reusable handler for GET and DELETE requests
 const handleSessionRequest = async (req: express.Request, res: express.Response) => {
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
-  if (!sessionId || !transports[sessionId]) {
-    res.status(400).send('Invalid or missing session ID');
+  if (!sessionId) {
+    res.status(400).send('Missing session ID');
+    return;
+  }
+  if (!transports[sessionId]) {
+    res.status(404).send('Session not found'); // as per MCP specification, the client then starts a new session
     return;
   }
 
@@ -230,10 +296,11 @@ app.post('/register', (req, res) => {
   registeredClients[clientId] = {
     client_id: clientId,
     client_name: clientName,
-    client_secret: clientSecret,
+    client_secret_hash: clientSecret === undefined ? undefined : hashToken(clientSecret),
     token_endpoint_auth_method: authMethod,
     redirect_uris: redirectUris
   };
+  saveSessions();
 
   res.status(200).json({
     client_id: clientId,
@@ -354,10 +421,11 @@ app.post('/token', (req, res) => {
   }
 
   const client = typeof clientId === 'string' ? registeredClients[clientId] : undefined;
+  const clientSecretHash = typeof clientSecret === 'string' ? hashToken(clientSecret) : undefined;
   if (!client ||
       (client.token_endpoint_auth_method === 'none' && (authHeader || clientSecret)) ||
-      (client.token_endpoint_auth_method === 'client_secret_basic' && (!authHeader || clientSecret !== client.client_secret)) ||
-      (client.token_endpoint_auth_method === 'client_secret_post' && (authHeader || clientSecret !== client.client_secret))) {
+      (client.token_endpoint_auth_method === 'client_secret_basic' && (!authHeader || clientSecretHash !== client.client_secret_hash)) ||
+      (client.token_endpoint_auth_method === 'client_secret_post' && (authHeader || clientSecretHash !== client.client_secret_hash))) {
     return res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client authentication' });
   }
 
@@ -366,10 +434,10 @@ app.post('/token', (req, res) => {
     if (typeof refreshToken !== 'string' || !refreshToken) {
       return res.status(400).json({ error: 'invalid_request', error_description: 'Missing refresh token' });
     }
-    if (refreshTokens.get(refreshToken) !== client.client_id) {
+    if (refreshTokens.get(hashToken(refreshToken)) !== client.client_id) {
       return res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid refresh token' });
     }
-    refreshTokens.delete(refreshToken);
+    refreshTokens.delete(hashToken(refreshToken));
   } else if (grantType === 'authorization_code') {
     // Validate required parameters
     if (typeof code !== 'string' || typeof redirectUri !== 'string' || typeof codeVerifier !== 'string' ||
@@ -427,12 +495,12 @@ app.post('/token', (req, res) => {
   const refreshToken = generateSecureToken(32);
   const expiresIn = 3600; // 1 hour
 
-  accessTokens[accessToken] = {
-    token: accessToken,
+  accessTokens[hashToken(accessToken)] = {
     client_id: client.client_id,
     expires_at: Date.now() + (expiresIn * 1000)
   };
-  refreshTokens.set(refreshToken, client.client_id);
+  refreshTokens.set(hashToken(refreshToken), client.client_id);
+  saveSessions();
 
   res.json({
     access_token: accessToken,
