@@ -116,6 +116,10 @@
       "description": "create or update ledger master data in Tally Prime, returns success count of created and / or altered records"
     },
     {
+      "name": "stock-item-create-update",
+      "description": "creates or updates stock item master data in Tally Prime, including unit, opening stock and GST details, and returns success count of created and / or altered records"
+    },
+    {
       "name": "journal-voucher",
       "description": "creates or updates journal vouchers in Tally Prime, returns success count of created and / or altered records"
     },
