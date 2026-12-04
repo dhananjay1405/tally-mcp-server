@@ -104,7 +104,10 @@ export const lstCollectionFields: m.TallyCollectionDefinition[] = [
             { name: 'GSTN', datatype: 'string', expression: 'if $$IsEmpty:$PartyGSTIN then $LedGSTRegDetails[Last].GSTIN else $PartyGSTIN', description: 'GST number of the party ledger' },
             { name: 'GSTRegType', datatype: 'string', expression: 'if $$IsEmpty:$Gstregistrationtype then $LedGSTRegDetails[Last].Gstregistrationtype else $Gstregistrationtype', description: 'GST registration type of the party ledger' },
             { name: 'GstTypeOfsupply', datatype: 'string', description: 'GST type of supply of the party ledger' },
-            { name: 'GstDutyHead', datatype: 'string', description: 'GST duty head of the party ledger' }
+            { name: 'GstDutyHead', datatype: 'string', description: 'GST duty head of the party ledger' },
+            { name: 'IncomeTaxNumber', datatype: 'string', description: 'PAN (income tax number) of the party ledger' },
+            { name: 'MSMERegNumber', datatype: 'string', description: 'MSME (UDYAM) registration number of the party ledger, empty when the party is not marked as MSME' },
+            { name: 'BillCreditPeriod', datatype: 'string', description: 'default credit period for bills of the party ledger, such as 30 Days' }
         ]
     },
     {
