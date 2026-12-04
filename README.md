@@ -464,6 +464,37 @@ JSON result returned by import operation (success/failure details).
 **Sample Prompt**
 Create a ledger for the customer Amazon with address ... and GST number ... in tally
 
+### stock-item-create-update
+Creates or updates one or more stock items in Tally. To delete stock items, use **delete-master** with collection `StockItem`.
+
+**Input**
+|Argument|Description|
+|--|--|
+|targetCompany (optional)|Company name (defaults to active company)|
+|masters|Array of stock item objects to create or update|
+
+Stock item object accepts following:
+
+|Property|Description|
+|--|--|
+|name|Stock item name (new name when renaming)|
+|_name (optional)|Existing stock item name to modify or rename|
+|parent (optional)|Stock group; skip for Primary or to keep unchanged|
+|category (optional)|Stock category; blank resets it to Not Applicable|
+|unit (optional)|Base unit such as `Nos` or `Kgs`; required when creating an item or giving an opening quantity|
+|openingQuantity (optional)|Opening stock quantity in the base unit|
+|openingRate (optional)|Opening rate per base unit; required with `openingQuantity`. Opening value is quantity × rate|
+|gstApplicable (optional)|`true` or `false` to set GST applicability|
+|gstDetails (optional)|GST details applicable from the books beginning date: `hsnCode` (4 to 8 digits), `taxability` (`Taxable`, `Exempt`, `Nil Rated`) and `rate` (IGST rate in percent, required when Taxable; CGST and SGST are set to half each)|
+
+Stock groups, categories, units, and the item being modified are checked against Tally before anything is sent.
+
+**Output**
+JSON result returned by import operation (success/failure details).
+
+**Sample Prompt**
+Create stock item Steel Rod 12mm under Raw Material in Kgs, HSN 7214, GST 18%, opening stock 150 Kgs at 62.50 in tally
+
 ### delete-master
 Delete one (or more) masters from Tally
 

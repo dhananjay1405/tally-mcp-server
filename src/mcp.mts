@@ -861,6 +861,112 @@ export async function registerMcpServer(): Promise<McpServer> {
     );
 
     mcpServer.registerTool(
+      'stock-item-create-update',
+      {
+        title: 'Create or Update Stock Item',
+        description: `create or update stock item master data in Tally Prime, returns success count of created and / or altered records. to delete stock items use delete-master tool with collection as StockItem`,
+        inputSchema: {
+          targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
+          masters: z.array(z.object({
+            name: z.string().min(1).describe('stock item name or updated stock item name for modify / update'),
+            _name: z.string().optional().describe('old stock item name to modify / update, validate if stock item exists using list-master tool with collection as stockitem'),
+            parent: z.string().optional().describe('stock group name for the stock item, validate if stock group exists using list-master tool with collection as stockgroup, skip it for Primary or to keep it unchanged'),
+            category: z.string().optional().describe('stock category name, set it blank to reset it to Not Applicable, set it undefined to keep it unchanged'),
+            unit: z.string().optional().describe('base unit of measure like Nos, Kgs, validate if unit exists using list-master tool with collection as unit, required when creating a stock item or when opening quantity is specified'),
+            openingQuantity: z.number().positive().optional().describe('optional opening stock quantity in base unit'),
+            openingRate: z.number().min(0).optional().describe('opening rate per base unit, required when openingQuantity is specified'),
+            gstApplicable: z.boolean().optional().describe('optional whether GST is applicable for the stock item, set it undefined to keep it unchanged'),
+            gstDetails: z.object({
+              hsnCode: z.string().regex(/^\d{4,8}$/).optional().describe('HSN code, 4 to 8 digits'),
+              taxability: z.enum(['Taxable', 'Exempt', 'Nil Rated']).describe('GST taxability'),
+              rate: z.number().min(0).max(100).optional().describe('integrated GST (IGST) rate in percent like 5, 12, 18, 28; CGST and SGST are set at half of it each. required when taxability is Taxable')
+            }).optional().describe('optional GST details, applicable from books beginning date')
+          })).min(1).describe('array of stock item master data objects to create or update')
+        },
+        annotations: {
+          readOnlyHint: false,
+          openWorldHint: false,
+          destructiveHint: true,
+          idempotentHint: true
+        }
+      },
+      async (args) => {
+        try {
+          // validate existing names for alteration, stock groups, units and categories against Tally before sending anything
+          const lstStockItems = (await queryCollection('StockItem', ['Name'], new Map<string, string>(), args.targetCompany)).map(r => r.Name);
+          const lstStockGroups = (await queryCollection('StockGroup', ['Name'], new Map<string, string>(), args.targetCompany)).map(r => r.Name);
+          const lstUnits = (await queryCollection('Unit', ['Name'], new Map<string, string>(), args.targetCompany)).map(r => r.Name);
+          const lstCategories = (await queryCollection('StockCategory', ['Name'], new Map<string, string>(), args.targetCompany)).map(r => r.Name);
+
+          const lstErrors: string[] = [];
+          for (const master of args.masters) {
+            const isAlter = master._name !== undefined || lstStockItems.includes(master.name);
+            if (master._name !== undefined && !lstStockItems.includes(master._name))
+              lstErrors.push(`stock item to modify not found: ${master._name}`);
+            if (master.parent !== undefined && master.parent !== '' && !lstStockGroups.includes(master.parent))
+              lstErrors.push(`invalid stock group: ${master.parent}`);
+            if (master.category !== undefined && master.category !== '' && !lstCategories.includes(master.category))
+              lstErrors.push(`invalid stock category: ${master.category}`);
+            if (master.unit !== undefined && !lstUnits.includes(master.unit))
+              lstErrors.push(`invalid unit: ${master.unit}`);
+            if (!isAlter && master.unit === undefined)
+              lstErrors.push(`unit is required to create stock item: ${master.name}`);
+            if (master.openingQuantity !== undefined && (master.unit === undefined || master.openingRate === undefined))
+              lstErrors.push(`unit and openingRate are required with openingQuantity for stock item: ${master.name}`);
+            if (master.gstDetails?.taxability === 'Taxable' && master.gstDetails.rate === undefined)
+              lstErrors.push(`GST rate is required for taxable stock item: ${master.name}`);
+          }
+          if (lstErrors.length > 0) {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: JSON.stringify(lstErrors.join('; ')) }]
+            };
+          }
+
+          // GST details apply from the books beginning date of the target company
+          let booksBeginFrom: Date | undefined = undefined;
+          if (args.masters.some(master => master.gstDetails !== undefined)) {
+            const resultBooksBeginFrom = await queryCollection('Company', ['Name', 'BooksFrom', 'IsActiveCompany'], new Map<string, string>());
+            const objCompany = args.targetCompany ? resultBooksBeginFrom.find(item => item.Name === args.targetCompany) : resultBooksBeginFrom.find(item => item.IsActiveCompany);
+            if (!objCompany) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: 'No company found to determine books begin from date' }]
+              };
+            }
+            booksBeginFrom = objCompany.BooksFrom;
+          }
+
+          const lstObjMasters = args.masters.map(master => {
+            let objStockItem: any = { ...master };
+            if (master.openingQuantity !== undefined && master.openingRate !== undefined) {
+              objStockItem.openingRate = Math.round(master.openingRate * 100) / 100;
+              objStockItem.openingValue = -Math.round(master.openingQuantity * master.openingRate * 100) / 100; // stock in hand is debit
+            }
+            if (master.gstDetails) {
+              objStockItem.gstDetails = { ...master.gstDetails, applicableFrom: booksBeginFrom };
+            }
+            return objStockItem;
+          });
+
+          let objMasterInput: Map<string, any> = new Map();
+          objMasterInput.set('masters', lstObjMasters);
+          if (args.targetCompany) objMasterInput.set('targetCompany', args.targetCompany);
+          const result = await importMastersTransactions('master-stock-item', objMasterInput);
+
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result) }]
+          };
+        } catch (err) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: JSON.stringify(err) }]
+          };
+        }
+      }
+    );
+
+    mcpServer.registerTool(
       'delete-master',
       {
         title: 'Delete Master',
