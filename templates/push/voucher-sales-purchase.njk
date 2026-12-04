@@ -1,0 +1,71 @@
+<ENVELOPE>
+    <HEADER>
+        <TALLYREQUEST>Import Data</TALLYREQUEST>
+    </HEADER>
+    <BODY>
+        <IMPORTDATA>
+            <REQUESTDESC>
+                <REPORTNAME>Vouchers</REPORTNAME>
+                <STATICVARIABLES>
+                    {% if targetCompany %}
+                    <SVCURRENTCOMPANY>{{targetCompany | escape}}</SVCURRENTCOMPANY>
+                    {% endif %}
+                </STATICVARIABLES>
+            </REQUESTDESC>
+            <REQUESTDATA>
+                {% for voucher in vouchers %}
+                <TALLYMESSAGE>
+                    <VOUCHER VCHTYPE="{{ voucher.voucherType | escape }}" ACTION="Create" OBJVIEW="Invoice Voucher View">
+                        <VOUCHERTYPENAME>{{ voucher.voucherType | escape }}</VOUCHERTYPENAME>
+                        <DATE>{{ voucher.date | formatDate("yyyyMMdd") }}</DATE>
+                        {% if voucher.voucherNumber != undefined %}
+                        <VOUCHERNUMBER>{{ voucher.voucherNumber | escape }}</VOUCHERNUMBER>
+                        {% endif %}
+                        {% if voucher.referenceNumber != undefined %}
+                        <REFERENCE>{{ voucher.referenceNumber | escape }}</REFERENCE>
+                        {% endif %}
+                        {% if voucher.referenceDate != undefined %}
+                        <REFERENCEDATE>{{ voucher.referenceDate | formatDate("yyyyMMdd") }}</REFERENCEDATE>
+                        {% endif %}
+                        <PARTYNAME>{{ voucher.partyLedger | escape }}</PARTYNAME>
+                        <PARTYLEDGERNAME>{{ voucher.partyLedger | escape }}</PARTYLEDGERNAME>
+                        <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>
+                        <VCHENTRYMODE>Accounting Invoice</VCHENTRYMODE>
+                        <ISINVOICE>Yes</ISINVOICE>
+                        {% if voucher.narration != undefined and voucher.narration != "" %}
+                        <NARRATION>{{ voucher.narration | escape }}</NARRATION>
+                        {% endif %}
+                        {% if voucher.isoptional === true %}
+                        <ISOPTIONAL>Yes</ISOPTIONAL>
+                        {% endif %}
+                        {% for accountingLineItem in voucher.accountingEntry %}
+                        <LEDGERENTRIES.LIST>
+                            <LEDGERNAME>{{ accountingLineItem.ledgerName | escape }}</LEDGERNAME>
+                            <ISDEEMEDPOSITIVE>{{ "Yes" if accountingLineItem.amount < 0 else "No" }}</ISDEEMEDPOSITIVE>
+                            {% if loop.first %}
+                            <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
+                            {% endif %}
+                            <AMOUNT>{{ accountingLineItem.amount }}</AMOUNT>
+                            {% if accountingLineItem.billAllocations != undefined %}
+                            {% for billAllocation in accountingLineItem.billAllocations %}
+                            <BILLALLOCATIONS.LIST>
+                                {% if billAllocation.name != undefined %}
+                                <NAME>{{ billAllocation.name | escape }}</NAME>
+                                {% endif %}
+                                <BILLTYPE>{{ billAllocation.billType | escape }}</BILLTYPE>
+                                {% if billAllocation.creditPeriodDays != undefined %}
+                                <BILLCREDITPERIOD>{{ billAllocation.creditPeriodDays }} Days</BILLCREDITPERIOD>
+                                {% endif %}
+                                <AMOUNT>{{ billAllocation.amount }}</AMOUNT>
+                            </BILLALLOCATIONS.LIST>
+                            {% endfor %}
+                            {% endif %}
+                        </LEDGERENTRIES.LIST>
+                        {% endfor %}
+                    </VOUCHER>
+                </TALLYMESSAGE>
+                {% endfor %}
+            </REQUESTDATA>
+        </IMPORTDATA>
+    </BODY>
+</ENVELOPE>
