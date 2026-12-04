@@ -132,6 +132,14 @@
       "description": "creates contra vouchers in Tally Prime for transfers between cash and bank ledgers, and returns success count of created and / or altered records"
     },
     {
+      "name": "voucher-sales",
+      "description": "creates sales vouchers in Tally Prime, as item invoices with stock item lines or accounting invoices with ledgers only, with party bill allocations where applicable, and returns success count of created and / or altered records"
+    },
+    {
+      "name": "voucher-purchase",
+      "description": "creates purchase vouchers in Tally Prime, as item invoices with stock item lines or accounting invoices with ledgers only, with party bill allocations where applicable, and returns success count of created and / or altered records"
+    },
+    {
       "name": "set-company",
       "description": "sets the active company context in Tally Prime. This changes the global company context used by Tally for subsequent operations and report queries"
     },
