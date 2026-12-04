@@ -1249,7 +1249,158 @@ export async function registerMcpServer() {
                 };
             }
         });
+        registerVoucherSalesPurchase(mcpServer, 'Sales');
+        registerVoucherSalesPurchase(mcpServer, 'Purchase');
     }
     return mcpServer;
+}
+function registerVoucherSalesPurchase(mcpServer, voucherParent) {
+    const isSales = voucherParent === 'Sales';
+    const toolName = isSales ? 'voucher-sales' : 'voucher-purchase';
+    const partySide = isSales ? 'debit' : 'credit';
+    const otherSide = isSales ? 'credit' : 'debit';
+    mcpServer.registerTool(toolName, {
+        title: `${voucherParent} Voucher`,
+        description: `creates ${voucherParent.toLowerCase()} voucher(s) in Tally Prime in accounting invoice mode (ledgers only, without stock items), returns success count of created and / or altered records`,
+        inputSchema: {
+            targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
+            vouchers: z.array(z.object({
+                isoptional: z.boolean().optional().default(false).describe('indicates if the voucher is optional, to be used when user wants to be on safe side, if this option is set to true then notify user that they need to manually make it regular to effect the books of accounts'),
+                date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('voucher date'),
+                voucherType: z.string().describe(`voucher type validate using list-master tool with collection as vouchertype with parent as ${voucherParent}`),
+                voucherNumber: z.string().optional().describe(isSales ? 'invoice number for the voucher' : 'voucher number for the voucher'),
+                referenceNumber: z.string().optional().describe(isSales ? 'reference number, like customer purchase order number' : 'supplier invoice number'),
+                referenceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe(isSales ? 'reference date' : 'supplier invoice date'),
+                narration: z.string().optional().describe('narration for the voucher'),
+                partyLedger: z.string().describe(`party ledger, usually under ${isSales ? 'Sundry Debtors' : 'Sundry Creditors'} (or a cash / bank ledger for a cash ${voucherParent.toLowerCase()}), validate it using list-master tool with collection as ledger`),
+                partyAmount: z.number().describe(`invoice total for the party ledger, should always be ${isSales ? 'negative' : 'positive'} since it is ${partySide}`),
+                billAllocations: z.array(z.object({
+                    name: z.string().optional().describe('bill reference name, usually the invoice number; required for all bill types except On Account'),
+                    billType: z.enum(['New Ref', 'Agst Ref', 'Advance', 'On Account']).describe('bill type, New Ref for a new invoice'),
+                    creditPeriodDays: z.number().int().min(0).optional().describe('credit period in days for New Ref bills'),
+                    amount: z.number().describe('amount for the bill allocation, positive for credit and negative for debit')
+                })).optional().describe('bill-wise allocations for the party ledger, applicable only when the party ledger is maintained bill-by-bill; total must equal partyAmount'),
+                accountingEntry: z.array(z.object({
+                    ledgerName: z.string().describe(`ledger name like ${isSales ? 'sales' : 'purchase'} ledger, GST / tax ledgers, round off, validate it using list-master tool with collection as ledger`),
+                    amount: z.number().describe(`amount for the ledger, positive for credit and negative for debit, mostly it should be ${isSales ? 'positive' : 'negative'} since it represents the ${otherSide} portion of the voucher, except for discount, rounding or adjustment`)
+                })).min(1).describe(`${otherSide} portion of accounting entries for the voucher, other than the party ledger, total of the amount of accounting entry and party amount should be zero`)
+            }))
+        },
+        annotations: {
+            readOnlyHint: false,
+            openWorldHint: false,
+            destructiveHint: true,
+            idempotentHint: false
+        }
+    }, async (args) => {
+        try {
+            let lstTargetVouchers = args.vouchers;
+            // Validate voucher type exists in the system and belongs to the expected parent
+            let lstVoucherTypeNames = lstTargetVouchers.map(v => v.voucherType);
+            let lstInvalidVoucherTypes = await validateVoucherTypeParent(lstVoucherTypeNames, voucherParent, args.targetCompany);
+            if (lstInvalidVoucherTypes.length > 0) {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: JSON.stringify(`Invalid Voucher Type(s): ${lstInvalidVoucherTypes.join(', ')}`) }]
+                };
+            }
+            // check if valid date and reference date is entered for each voucher, convert them to Date object
+            for (const voucher of lstTargetVouchers) {
+                const voucherDate = typeof voucher.date === 'string' ? utility.Date.parse(voucher.date, 'yyyy-MM-dd') : undefined;
+                if (voucherDate === null || voucherDate === undefined) {
+                    return {
+                        isError: true,
+                        content: [{ type: 'text', text: JSON.stringify(`Invalid date for voucher: ${voucher.date}`) }]
+                    };
+                }
+                voucher.date = voucherDate;
+                if (voucher.referenceDate !== undefined) {
+                    const referenceDate = typeof voucher.referenceDate === 'string' ? utility.Date.parse(voucher.referenceDate, 'yyyy-MM-dd') : undefined;
+                    if (referenceDate === null || referenceDate === undefined) {
+                        return {
+                            isError: true,
+                            content: [{ type: 'text', text: JSON.stringify(`Invalid reference date for voucher: ${voucher.referenceDate}`) }]
+                        };
+                    }
+                    voucher.referenceDate = referenceDate;
+                }
+            }
+            for (const voucher of args.vouchers) {
+                // validate party amount side
+                if (isSales ? voucher.partyAmount >= 0 : voucher.partyAmount <= 0) {
+                    return {
+                        isError: true,
+                        content: [{ type: 'text', text: JSON.stringify(`Party amount (${voucher.partyAmount}) must be ${isSales ? 'negative' : 'positive'} since it is ${partySide}`) }]
+                    };
+                }
+                // validate bill allocations, if any
+                if (voucher.billAllocations !== undefined && voucher.billAllocations.length > 0) {
+                    for (const billAllocation of voucher.billAllocations) {
+                        if (billAllocation.billType !== 'On Account' && (billAllocation.name === undefined || billAllocation.name.trim() === '')) {
+                            return {
+                                isError: true,
+                                content: [{ type: 'text', text: JSON.stringify(`Bill name is required for bill type ${billAllocation.billType} for voucher: ${voucher.voucherNumber ?? voucher.date}`) }]
+                            };
+                        }
+                    }
+                    const totalBillAllocationAmount = voucher.billAllocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0);
+                    if (totalBillAllocationAmount !== Math.round(voucher.partyAmount * 100)) {
+                        return {
+                            isError: true,
+                            content: [{ type: 'text', text: JSON.stringify(`Total bill allocation amount (${totalBillAllocationAmount / 100}) does not match the party amount (${voucher.partyAmount}) for voucher: ${voucher.voucherNumber ?? voucher.date}`) }]
+                        };
+                    }
+                }
+            }
+            // add party ledger entry as the first item of accountingEntry (the template marks the first entry as party ledger)
+            for (let i = 0; i < lstTargetVouchers.length; i++) {
+                lstTargetVouchers[i].accountingEntry.unshift({
+                    ledgerName: args.vouchers[i].partyLedger,
+                    amount: args.vouchers[i].partyAmount,
+                    billAllocations: args.vouchers[i].billAllocations
+                });
+            }
+            // validate if all the ledger names exist in the system
+            let lstLedgerNames = lstTargetVouchers.map(v => v.accountingEntry.map(e => e.ledgerName)).flat();
+            let invalidLedgerNames = await validateLedgers(lstLedgerNames, args.targetCompany);
+            if (invalidLedgerNames.length > 0) {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: JSON.stringify(`Invalid Ledger(s): ${invalidLedgerNames.join(', ')}`) }]
+                };
+            }
+            // strip extra decimal places for accounting entry and bill allocation amounts
+            for (const voucher of lstTargetVouchers) {
+                await stripExtraDecimalVoucherAmount(voucher);
+                for (const billAllocation of voucher.accountingEntry[0].billAllocations ?? []) {
+                    billAllocation.amount = Math.round(billAllocation.amount * 100) / 100;
+                }
+            }
+            // validate if the total of accounting entries sum to zero for each voucher
+            for (const voucher of lstTargetVouchers) {
+                const isValid = await validateVoucherDebitCreditBalancing(voucher);
+                if (!isValid) {
+                    return {
+                        isError: true,
+                        content: [{ type: 'text', text: JSON.stringify('accountingEntry Debit and Credit do not balance, amount must sum to zero') }]
+                    };
+                }
+            }
+            let objVoucherInput = new Map();
+            objVoucherInput.set('vouchers', lstTargetVouchers);
+            if (args.targetCompany)
+                objVoucherInput.set('targetCompany', args.targetCompany);
+            const result = await importMastersTransactions('voucher-sales-purchase', objVoucherInput);
+            return {
+                content: [{ type: 'text', text: JSON.stringify(result) }]
+            };
+        }
+        catch (err) {
+            return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(err) }]
+            };
+        }
+    });
 }
 //# sourceMappingURL=mcp.mjs.map

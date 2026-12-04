@@ -631,6 +631,100 @@ JSON result returned by import operation (success/failure details).
 **Sample Prompt**
 Book a cash withdrawl of 5000 from HDF bank on 15-dec-2021 in tally
 
+### voucher-sales
+Creates one or more Sales vouchers in Tally in accounting invoice mode (ledgers only, no stock items).
+
+**Input**
+|Argument|Description|
+|--|--|
+|targetCompany (optional)|Company name (defaults to active company)|
+|vouchers|Array of sales voucher objects to create|
+
+Sales voucher object accepts following:
+
+|Property|Description|
+|--|--|
+|isoptional (optional)|Set to `true` to create an Optional voucher. It must be manually made regular in Tally to affect the books of accounts.|
+|date|Voucher date in YYYY-MM-DD|
+|voucherType|Sales voucher type; must belong to the Sales parent|
+|voucherNumber (optional)|Invoice number|
+|referenceNumber (optional)|Reference, such as the customer purchase order number|
+|referenceDate (optional)|Reference date in YYYY-MM-DD|
+|narration (optional)|Narration text|
+|partyLedger|Party ledger, usually under `Sundry Debtors` (or a cash / bank ledger for a cash sale)|
+|partyAmount|Invoice total for the party ledger; must be negative (debit)|
+|billAllocations (optional)|Array of bill allocation objects for a bill-wise party ledger; the allocation amounts must sum to `partyAmount`|
+|accountingEntry|Array of other ledger entries (at least one), such as sales, GST and round-off ledgers; amounts must balance with `partyAmount` so the voucher total is zero|
+
+Bill allocation object accepts following:
+
+|Property|Description|
+|--|--|
+|name (optional)|Bill reference, usually the invoice number; required for every bill type except `On Account`|
+|billType|One of `New Ref`, `Agst Ref`, `Advance`, `On Account`|
+|creditPeriodDays (optional)|Credit period in days|
+|amount|Allocation amount; positive is credit and negative is debit|
+
+Accounting entry object accepts following:
+
+|Property|Description|
+|--|--|
+|ledgerName|Ledger name|
+|amount|Amount for the ledger; positive is credit and negative is debit. The other ledger entries are usually credits.|
+
+**Output**
+JSON result returned by import operation (success/failure details).
+
+**Sample Prompt**
+Book a sales invoice INV-101 on 30-Nov-2026 to Ravi Traders for 1000 plus 18% GST (CGST and SGST), credit period 30 days, in tally
+
+### voucher-purchase
+Creates one or more Purchase vouchers in Tally in accounting invoice mode (ledgers only, no stock items).
+
+**Input**
+|Argument|Description|
+|--|--|
+|targetCompany (optional)|Company name (defaults to active company)|
+|vouchers|Array of purchase voucher objects to create|
+
+Purchase voucher object accepts following:
+
+|Property|Description|
+|--|--|
+|isoptional (optional)|Set to `true` to create an Optional voucher. It must be manually made regular in Tally to affect the books of accounts.|
+|date|Voucher date in YYYY-MM-DD|
+|voucherType|Purchase voucher type; must belong to the Purchase parent|
+|voucherNumber (optional)|Voucher number|
+|referenceNumber (optional)|Supplier invoice number|
+|referenceDate (optional)|Supplier invoice date in YYYY-MM-DD|
+|narration (optional)|Narration text|
+|partyLedger|Party ledger, usually under `Sundry Creditors` (or a cash / bank ledger for a cash purchase)|
+|partyAmount|Invoice total for the party ledger; must be positive (credit)|
+|billAllocations (optional)|Array of bill allocation objects for a bill-wise party ledger; the allocation amounts must sum to `partyAmount`|
+|accountingEntry|Array of other ledger entries (at least one), such as purchase, GST and round-off ledgers; amounts must balance with `partyAmount` so the voucher total is zero|
+
+Bill allocation object accepts following:
+
+|Property|Description|
+|--|--|
+|name (optional)|Bill reference, usually the invoice number; required for every bill type except `On Account`|
+|billType|One of `New Ref`, `Agst Ref`, `Advance`, `On Account`|
+|creditPeriodDays (optional)|Credit period in days|
+|amount|Allocation amount; positive is credit and negative is debit|
+
+Accounting entry object accepts following:
+
+|Property|Description|
+|--|--|
+|ledgerName|Ledger name|
+|amount|Amount for the ledger; positive is credit and negative is debit. The other ledger entries are usually debits.|
+
+**Output**
+JSON result returned by import operation (success/failure details).
+
+**Sample Prompt**
+Book purchase bill SS-778 dated 28-Nov-2026 from Shree Suppliers for 500 plus 18% GST (CGST and SGST) in tally
+
 ### set-company
 Sets active company context in Tally Prime.
 

@@ -68,6 +68,14 @@ export interface VoucherAccountingEntry {
     ledgerName: string;
     amount: number;
     bankAllocations?: VoucherBankAllocation[];
+    billAllocations?: VoucherBillAllocation[];
+}
+
+export interface VoucherBillAllocation {
+    name?: string;
+    billType: string;
+    creditPeriodDays?: number;
+    amount: number;
 }
 
 export interface VoucherBankAllocation {
@@ -88,4 +96,10 @@ export interface VoucherBase {
 
 export interface VoucherAccounting extends VoucherBase {
     accountingEntry: VoucherAccountingEntry[];
+}
+
+export interface VoucherInvoiceAccounting extends VoucherAccounting {
+    partyLedger: string;
+    referenceNumber?: string;
+    referenceDate?: string | Date;
 }
