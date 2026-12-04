@@ -13,6 +13,20 @@ const isWriteBlocked = process.env.BLOCK_WRITE === '1';
 
 const lstCollections = lstCollectionFields.map((item) => item.collection);
 
+// validates the 15th character of GSTIN, which is a check digit computed over the first 14 characters (base 36)
+function isValidGstinChecksum(gstin: string): boolean {
+  const charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if (gstin.length !== 15) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const value = charset.indexOf(gstin[i]);
+    if (value < 0) return false;
+    const product = value * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return charset[(36 - (sum % 36)) % 36] === gstin[14];
+}
+
 export async function registerMcpServer(): Promise<McpServer> {
   const mcpServer = new McpServer({
     name: 'Tally Prime MCP Server',
@@ -773,7 +787,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               pincode: z.string().regex(/^\d{6}$/).optional().describe('pincode for mailing details 6 digit number, set it blank to reset it, set it undefined to keep it unchanged'),
             }).optional().describe('optional mailing details for the ledger'),
             gstRegistrationDetails: z.object({
-              gstin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('GSTIN or GST number'),
+              gstin: z.string().trim().toUpperCase().regex(/^\d{2}[0-9A-Z]{13}$/, 'GSTIN must be 15 characters: 2 digit state code followed by 13 letters or digits').refine(isValidGstinChecksum, 'GSTIN check digit (15th character) is invalid, recheck the GSTIN').describe('GSTIN or GST number, 15 characters like 27AAPFU0939F1ZV'),
               registrationType: z.enum(['Composition', 'Regular', 'Unregistered/Consumer', 'Government entity / TDS', 'Regular - SEZ', 'Regular-Deemed Exporter', 'Regular-Exports (EOU)', 'e-Commerce Operator', 'Input Service Distributor', 'Embassy/UN Body', 'Non-Resident Taxpayer']).optional().describe('GST registration type'),
               placeOfSupply: z.string().optional().describe('place of supply for GST, validate it using query-option-values tool with input optionName as country-state with value of state property, set it blank to reset it to Not Applicable, set it undefined to keep it unchanged'),
             }).optional().describe('optional GST registration details for the ledger, applicable only if country in mailing details is India'),
