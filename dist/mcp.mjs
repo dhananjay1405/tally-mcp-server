@@ -5,6 +5,8 @@ import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransac
 import { cacheTable, executeSQL } from './database.mjs';
 import { lstCollectionFields, lstOptionCountryState } from './definition.mjs';
 import { utility } from './utility.mjs';
+import { wrapHandler, collectionFieldPolicy, PRIVACY_INSTRUCTIONS } from './privacy.mjs';
+import { registerExportTools } from './export.mjs';
 dotenv.config({ override: true, quiet: true });
 const isWriteBlocked = process.env.BLOCK_WRITE === '1';
 const lstCollections = lstCollectionFields.map((item) => item.collection);
@@ -13,7 +15,11 @@ export async function registerMcpServer() {
         name: 'Tally Prime MCP Server',
         title: 'Tally Prime',
         version: '7.0.0'
-    });
+    }, { instructions: PRIVACY_INSTRUCTIONS });
+    // privacy layer: every tool translates tokens in its arguments back to real values and, while
+    // privacy mode is on (re-checked on every call), tokenises personal data in what it returns
+    const originalRegisterTool = mcpServer.registerTool.bind(mcpServer);
+    mcpServer.registerTool = (name, config, handler) => originalRegisterTool(name, config, wrapHandler(name, handler));
     mcpServer.registerTool('metadata-collection', {
         title: 'Metadata Collection',
         description: 'returns collections metadata with collection and description',
@@ -168,7 +174,9 @@ export async function registerMcpServer() {
                     fieldMetadataMap.set(field.name, 'string');
                 }
             });
-            const tableId = await cacheTable(fieldMetadataMap, result);
+            // privacy policy per field (names, addresses, contact details, GSTIN are tokenised)
+            const fieldPolicy = new Map(requestedFields.map((f) => [f, collectionFieldPolicy(collection, f)]));
+            const tableId = await cacheTable(fieldMetadataMap, result, fieldPolicy);
             return {
                 content: [{ type: 'text', text: JSON.stringify({ tableID: tableId }) }]
             };
@@ -1250,6 +1258,7 @@ export async function registerMcpServer() {
             }
         });
     }
+    registerExportTools(mcpServer);
     return mcpServer;
 }
 //# sourceMappingURL=mcp.mjs.map
