@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { utility } from './utility.mjs';
+import { privacyEnabled, vault, ColumnPolicy } from './privacy.mjs';
 
 const pg = await PGlite.create('memory://');
 
@@ -11,11 +12,15 @@ const generateRandomString = (): string => {
     return 't_' + crypto.randomUUID().replace(/-/g, '');
 };
 
-export async function cacheTable(lstColumnMetadata: Map<string, string>, data: any[]): Promise<string> {
+export async function cacheTable(lstColumnMetadata: Map<string, string>, data: any[], columnPolicy?: Map<string, ColumnPolicy>): Promise<string> {
     try {
         // no table to be created if no data is found
         if (!data || data.length === 0)
             return '';
+
+        // privacy mode: tokenise personal data before it is stored, so no query can return it
+        if (privacyEnabled)
+            data = await vault.protectRows(lstColumnMetadata, data, columnPolicy);
 
         // generate a random table name
         const tableId = generateRandomString();

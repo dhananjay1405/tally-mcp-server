@@ -5,7 +5,8 @@
   "type": "module",
   "main": "dist/server.mjs",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/*.test.mjs",
+    "build": "tsc -p ."
   },
   "repository": {
     "type": "git",
@@ -29,6 +30,7 @@
     "@types/emscripten": "^1.41.6",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.6",
-    "@types/nunjucks": "^3.2.6"
+    "@types/nunjucks": "^3.2.6",
+    "typescript": "^5.9.3"
   }
 }

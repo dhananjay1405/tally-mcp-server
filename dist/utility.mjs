@@ -59,6 +59,9 @@ class _utility {
          */
         unescapeHTML(unsafe) {
             return unsafe
+                // numeric character references, e.g. the &#13;&#10; line break Tally keeps at the end of some names
+                .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+                .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
                 .replace(/\&amp;/g, "&")
                 .replace(/\&lt;/g, "<")
                 .replace(/\&gt;/g, ">")
