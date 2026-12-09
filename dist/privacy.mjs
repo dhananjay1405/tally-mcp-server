@@ -12,6 +12,7 @@
 //   never written to disk or returned to the model. Tokens in tool arguments are translated back
 //   before Tally is queried, and export tools write reports with real values to local files.
 import fs from 'node:fs';
+import { randomInt } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { queryCollection } from './tally.mjs';
 import { PII_PATTERNS, PII_TOKEN_PREFIX, replacePii } from './pii-patterns.mjs';
@@ -21,6 +22,7 @@ function envSettings() {
     return {
         enabled: process.env.PRIVACY_MODE !== '0',
         narration: process.env.PRIVACY_NARRATION === 'redact' ? 'redact' : 'token',
+        state: process.env.PRIVACY_STATE === 'keep' ? 'keep' : 'token',
         extraGroups: csv(process.env.PRIVACY_EXTRA_GROUPS),
         patterns: wanted.length ? PII_PATTERNS.filter((p) => wanted.includes(p)) : PII_PATTERNS,
         configFile: process.env.PRIVACY_CONFIG || undefined
@@ -50,6 +52,8 @@ export function getSettings() {
                 s.enabled = j.privacyMode;
             if (j.narration === 'token' || j.narration === 'redact')
                 s.narration = j.narration;
+            if (j.state === 'token' || j.state === 'keep')
+                s.state = j.state;
             if (Array.isArray(j.extraGroups))
                 s.extraGroups = j.extraGroups.map(String);
             if (Array.isArray(j.patterns))
@@ -131,12 +135,15 @@ export function collectionFieldPolicy(collection, field) {
         return tokenPolicy('GSTIN');
     if (f.includes('narration'))
         return narrationPolicy();
+    if (f.includes('statename'))
+        return getSettings().state === 'keep' ? KEEP : tokenPolicy('STATE');
     return SCAN;
 }
 class Vault {
     rawToToken = new Map();
     tokenToRaw = new Map();
-    counters = new Map();
+    /** token numbers already used per prefix (numbers are random, so they reveal no ordering) */
+    used = new Map();
     directories = new Map();
     netNames = new Map();
     netRegex = null;
@@ -160,8 +167,18 @@ class Vault {
         const existing = this.rawToToken.get(raw);
         if (existing)
             return existing;
-        const n = (this.counters.get(prefix) ?? 0) + 1;
-        this.counters.set(prefix, n);
+        // random number per session: DEBTOR_4821 says nothing about alphabetical or ledger order
+        let used = this.used.get(prefix);
+        if (!used)
+            this.used.set(prefix, (used = new Set()));
+        let ceiling = 10000;
+        while (used.size >= (ceiling - 100) / 2)
+            ceiling *= 10; // keep the space at most half full
+        let n;
+        do {
+            n = randomInt(100, ceiling);
+        } while (used.has(n));
+        used.add(n);
         const t = `${prefix}_${n}`;
         this.rawToToken.set(raw, t);
         this.tokenToRaw.set(t, raw);
@@ -350,7 +367,7 @@ class Vault {
         return JSON.stringify(walk(parsed));
     }
     stats() {
-        return Object.fromEntries(this.counters.entries());
+        return Object.fromEntries([...this.used.entries()].map(([k, v]) => [k, v.size]));
     }
 }
 export const vault = new Vault();
@@ -393,5 +410,5 @@ export function wrapHandler(toolName, handler) {
         return { ...result, content };
     };
 }
-export const PRIVACY_INSTRUCTIONS = `This server can run in privacy mode, which the user switches on or off in a local config file (call privacy-status to see the current mode; you cannot change it). In privacy mode personal and identifying data from Tally is replaced by tokens before you see it: party ledgers (DEBTOR_n, CREDITOR_n, BANK_n, CAPITAL_n, LOAN_n, ADVANCE_n, DEPOSIT_n, BRANCH_n, PARTY_n), COMPANY_n, ADDRESS_n, PHONE_n, EMAIL_n, GSTIN_n, PAN_n, AADHAAR_n and similar. Narrations are either whole tokens (NARRATION_n) or readable text with names and identifiers inside replaced by tokens, depending on the user's setting. Amounts, dates, quantities, voucher types and accounting heads are real. Treat each token as an opaque name: use it verbatim in tool arguments (for example ledgerName: "DEBTOR_3" or SQL WHERE party_name = 'DEBTOR_3') and the server translates it back locally. Never guess or ask for the real values. When the user wants a report showing real names, write the report with tokens and call export-report (or export-query for tabular data); the server replaces the tokens locally and saves the file on the user's computer without returning the real values to you. If an audit needs readable narrations and they are NARRATION_n tokens, tell the user they can set narration to redact in the privacy config file.`;
+export const PRIVACY_INSTRUCTIONS = `This server can run in privacy mode, which the user switches on or off in a local config file (call privacy-status to see the current mode; you cannot change it). In privacy mode personal and identifying data from Tally is replaced by tokens before you see it: party ledgers (DEBTOR_n, CREDITOR_n, BANK_n, CAPITAL_n, LOAN_n, ADVANCE_n, DEPOSIT_n, BRANCH_n, PARTY_n), COMPANY_n, ADDRESS_n, STATE_n, PHONE_n, EMAIL_n, GSTIN_n, PAN_n, AADHAAR_n and similar (token numbers are random). Narrations are either whole tokens (NARRATION_n) or readable text with names and identifiers inside replaced by tokens, depending on the user's setting. Amounts, dates, quantities, voucher types and accounting heads are real. Treat each token as an opaque name: use it verbatim in tool arguments (for example ledgerName: "DEBTOR_3" or SQL WHERE party_name = 'DEBTOR_3') and the server translates it back locally. Never guess or ask for the real values. When the user wants a report showing real names, write the report with tokens and call export-report (or export-query for tabular data); the server replaces the tokens locally and saves the file on the user's computer without returning the real values to you. If an audit needs readable narrations and they are NARRATION_n tokens, tell the user they can set narration to redact in the privacy config file.`;
 //# sourceMappingURL=privacy.mjs.map

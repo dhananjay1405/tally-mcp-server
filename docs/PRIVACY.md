@@ -24,6 +24,7 @@ original behaviour.
 | Company names | `COMPANY_n` |
 | Narrations | `NARRATION_n` (default), or readable text with names and identifiers inside tokenised (`narration: "redact"`) |
 | Mailing name, address, pincode, phone / mobile, email, GSTIN fields | `MAILNAME_n`, `ADDRESS_n`, `PINCODE_n`, `PHONE_n`, `EMAIL_n`, `GSTIN_n` |
+| State on ledgers / company (`LedStateName`, `StateName`) | `STATE_n` (default), or real names with `state: "keep"` |
 | Identifiers found inside any other text | `PAN_n`, `AADHAAR_n`, `GSTIN_n`, `MOBILE_n`, `UPI_n`, `IFSC_n`, `PASSPORT_n`, `VOTERID_n`, `CIN_n`, `EMAIL_n`, `CARD_n`, `IP_n` |
 
 Ledger sensitivity is decided from the group hierarchy, so ledgers in sub-groups (for example
@@ -31,7 +32,9 @@ Ledger sensitivity is decided from the group hierarchy, so ledgers in sub-groups
 (fail closed).
 
 The same value always gets the same token within a session, so the AI can still group, count,
-compare and filter (`WHERE party_name = 'DEBTOR_3'`).
+compare and filter (`WHERE party_name = 'DEBTOR_4821'`). Token numbers are random and change every
+session, so they reveal nothing about alphabetical or ledger order, and conversations from
+different sessions cannot be linked through tokens.
 
 ## Switching privacy on / off
 
@@ -42,6 +45,7 @@ whenever it changes, so edits apply to the next tool call without restarting Cla
 {
   "privacyMode": true,
   "narration": "token",
+  "state": "token",
   "extraGroups": [],
   "patterns": ["pan", "aadhaar", "gstin", "indian-mobile", "upi-id", "ifsc", "passport", "voter-id", "cin", "email", "credit-card", "ip-address"]
 }
@@ -51,6 +55,7 @@ whenever it changes, so edits apply to the next tool call without restarting Cla
 |--|--|
 | `privacyMode` | `true` = tokenise personal data; `false` = send everything as-is |
 | `narration` | `token` = whole narration becomes `NARRATION_n`; `redact` = narration text is shared so the AI can read it, with known party/bank/company names and identifiers inside replaced by tokens |
+| `state` | `token` = state names become `STATE_n` (a state plus an amount can point to a known client); `keep` = real state names, e.g. for GST inter-state analysis |
 | `extraGroups` | extra group names whose ledgers are tokenised as `LEDGER_n` |
 | `patterns` | identifier matchers to apply inside text |
 
@@ -96,6 +101,7 @@ Apache-2.0), with its test cases in `test/pii-patterns.test.mjs` (`npm test`).
 |--|--|--|
 | `PRIVACY_CONFIG` | | Path of the JSON settings file above (overrides the variables below, live) |
 | `PRIVACY_MODE` | `1` | `0` disables the privacy layer |
+| `PRIVACY_STATE` | `token` | `keep` shares state names |
 | `PRIVACY_NARRATION` | `token` | `redact` shares narration text with names/identifiers inside tokenised |
 | `PRIVACY_EXTRA_GROUPS` | | Extra comma-separated group names whose ledgers are tokenised as `LEDGER_n` (e.g. `Salary Payable,Staff Advances`) |
 | `PRIVACY_PATTERNS` | all | Comma-separated subset of `pan,aadhaar,gstin,indian-mobile,upi-id,ifsc,passport,voter-id,cin,email,credit-card,ip-address` |

@@ -41,7 +41,7 @@ function csvCell(v) {
 export function registerExportTools(mcpServer) {
     mcpServer.registerTool('privacy-status', {
         title: 'Privacy Status',
-        description: `returns the current privacy settings chosen by the user: whether privacy mode is on and how narrations are shared (token = whole narration hidden as NARRATION_n, redact = readable text with names and identifiers inside replaced by tokens). These settings are read-only for you; the user changes them in the privacy config file.`,
+        description: `returns the current privacy settings chosen by the user: whether privacy mode is on, how narrations are shared (token = whole narration hidden as NARRATION_n, redact = readable text with names and identifiers inside replaced by tokens) and whether state names are tokenised (token) or shared (keep). These settings are read-only for you; the user changes them in the privacy config file.`,
         inputSchema: {},
         annotations: {
             readOnlyHint: true,
@@ -52,6 +52,7 @@ export function registerExportTools(mcpServer) {
         const status = {
             privacyMode: s.enabled ? 'on' : 'off',
             narration: s.enabled ? s.narration : 'plain',
+            state: s.enabled ? s.state : 'plain',
             extraGroups: s.extraGroups.length,
             identifierPatterns: s.patterns,
             configurable: s.configFile ? 'yes, by the user in the local privacy config file' : 'only through MCP environment variables',
