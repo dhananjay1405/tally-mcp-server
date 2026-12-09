@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import { executeSQL } from './database.mjs';
-import { vault } from './privacy.mjs';
+import { vault, getSettings } from './privacy.mjs';
 const reportDir = process.env.REPORT_DIR || path.join(os.homedir(), 'Documents', 'Tally MCP Reports');
 const autoOpen = process.env.REPORT_AUTO_OPEN !== '0';
 const escapeHTML = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -39,6 +39,26 @@ function csvCell(v) {
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export function registerExportTools(mcpServer) {
+    mcpServer.registerTool('privacy-status', {
+        title: 'Privacy Status',
+        description: `returns the current privacy settings chosen by the user: whether privacy mode is on and how narrations are shared (token = whole narration hidden as NARRATION_n, redact = readable text with names and identifiers inside replaced by tokens). These settings are read-only for you; the user changes them in the privacy config file.`,
+        inputSchema: {},
+        annotations: {
+            readOnlyHint: true,
+            openWorldHint: false
+        }
+    }, async () => {
+        const s = getSettings();
+        const status = {
+            privacyMode: s.enabled ? 'on' : 'off',
+            narration: s.enabled ? s.narration : 'plain',
+            extraGroups: s.extraGroups.length,
+            identifierPatterns: s.patterns,
+            configurable: s.configFile ? 'yes, by the user in the local privacy config file' : 'only through MCP environment variables',
+            ...(s.configError ? { warning: 'privacy config file could not be read; privacy kept ON' } : {})
+        };
+        return { content: [{ type: 'text', text: JSON.stringify(status) }] };
+    });
     mcpServer.registerTool('export-report', {
         title: 'Export Report (local, with real names)',
         description: `saves a report to a file on the user's computer after replacing privacy tokens (DEBTOR_3, NARRATION_7, COMPANY_1 ...) with the real values locally. The real values are never returned to you; the tool returns only the saved file path. Use this whenever the user wants to see a report, statement or analysis with actual names. Prefer format html with a complete self-contained HTML document (inline CSS, no external scripts, fonts or images); markdown and text are saved as-is.`,

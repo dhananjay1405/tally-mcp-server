@@ -5,7 +5,7 @@ import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransac
 import { cacheTable, executeSQL } from './database.mjs';
 import { lstCollectionFields, lstOptionCountryState } from './definition.mjs';
 import { utility } from './utility.mjs';
-import { privacyEnabled, wrapHandler, collectionFieldPolicy, PRIVACY_INSTRUCTIONS } from './privacy.mjs';
+import { wrapHandler, collectionFieldPolicy, PRIVACY_INSTRUCTIONS } from './privacy.mjs';
 import { registerExportTools } from './export.mjs';
 dotenv.config({ override: true, quiet: true });
 const isWriteBlocked = process.env.BLOCK_WRITE === '1';
@@ -15,13 +15,11 @@ export async function registerMcpServer() {
         name: 'Tally Prime MCP Server',
         title: 'Tally Prime',
         version: '7.0.0'
-    }, privacyEnabled ? { instructions: PRIVACY_INSTRUCTIONS } : undefined);
-    // privacy mode: every tool translates tokens in its arguments back to real values and
-    // tokenises personal data in everything it returns
-    if (privacyEnabled) {
-        const originalRegisterTool = mcpServer.registerTool.bind(mcpServer);
-        mcpServer.registerTool = (name, config, handler) => originalRegisterTool(name, config, wrapHandler(name, handler));
-    }
+    }, { instructions: PRIVACY_INSTRUCTIONS });
+    // privacy layer: every tool translates tokens in its arguments back to real values and, while
+    // privacy mode is on (re-checked on every call), tokenises personal data in what it returns
+    const originalRegisterTool = mcpServer.registerTool.bind(mcpServer);
+    mcpServer.registerTool = (name, config, handler) => originalRegisterTool(name, config, wrapHandler(name, handler));
     mcpServer.registerTool('metadata-collection', {
         title: 'Metadata Collection',
         description: 'returns collections metadata with collection and description',
@@ -1260,9 +1258,7 @@ export async function registerMcpServer() {
             }
         });
     }
-    if (privacyEnabled) {
-        registerExportTools(mcpServer);
-    }
+    registerExportTools(mcpServer);
     return mcpServer;
 }
 //# sourceMappingURL=mcp.mjs.map

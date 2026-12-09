@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeSQL } from './database.mjs';
-import { vault } from './privacy.mjs';
+import { vault, getSettings } from './privacy.mjs';
 
 const reportDir = process.env.REPORT_DIR || path.join(os.homedir(), 'Documents', 'Tally MCP Reports');
 const autoOpen = process.env.REPORT_AUTO_OPEN !== '0';
@@ -45,6 +45,31 @@ function csvCell(v: any): string {
 }
 
 export function registerExportTools(mcpServer: McpServer) {
+    mcpServer.registerTool(
+        'privacy-status',
+        {
+            title: 'Privacy Status',
+            description: `returns the current privacy settings chosen by the user: whether privacy mode is on and how narrations are shared (token = whole narration hidden as NARRATION_n, redact = readable text with names and identifiers inside replaced by tokens). These settings are read-only for you; the user changes them in the privacy config file.`,
+            inputSchema: {},
+            annotations: {
+                readOnlyHint: true,
+                openWorldHint: false
+            }
+        },
+        async () => {
+            const s = getSettings();
+            const status = {
+                privacyMode: s.enabled ? 'on' : 'off',
+                narration: s.enabled ? s.narration : 'plain',
+                extraGroups: s.extraGroups.length,
+                identifierPatterns: s.patterns,
+                configurable: s.configFile ? 'yes, by the user in the local privacy config file' : 'only through MCP environment variables',
+                ...(s.configError ? { warning: 'privacy config file could not be read; privacy kept ON' } : {})
+            };
+            return { content: [{ type: 'text', text: JSON.stringify(status) }] };
+        }
+    );
+
     mcpServer.registerTool(
         'export-report',
         {

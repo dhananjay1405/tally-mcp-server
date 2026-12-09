@@ -5,7 +5,9 @@ model**. Personal and identifying data is replaced by tokens inside the MCP serv
 result leaves your computer, and the tokens are translated back to real values locally when you
 export a report.
 
-Privacy mode is **on by default**. Set `PRIVACY_MODE=0` to get the original behaviour.
+Privacy mode is **on by default**. It can be switched on or off at any time from a config file
+(see [Switching privacy on / off](#switching-privacy-on--off)), or with `PRIVACY_MODE=0` for the
+original behaviour.
 
 ## What the AI sees
 
@@ -20,7 +22,7 @@ Privacy mode is **on by default**. Set `PRIVACY_MODE=0` to get the original beha
 | Ledgers under Capital Account, Loans, Loans & Advances, Deposits, Branch / Divisions | `CAPITAL_n`, `LOAN_n`, `ADVANCE_n`, `DEPOSIT_n`, `BRANCH_n` |
 | Party names on vouchers that are not known ledgers | `PARTY_n` |
 | Company names | `COMPANY_n` |
-| Narrations | `NARRATION_n` |
+| Narrations | `NARRATION_n` (default), or readable text with names and identifiers inside tokenised (`narration: "redact"`) |
 | Mailing name, address, pincode, phone / mobile, email, GSTIN fields | `MAILNAME_n`, `ADDRESS_n`, `PINCODE_n`, `PHONE_n`, `EMAIL_n`, `GSTIN_n` |
 | Identifiers found inside any other text | `PAN_n`, `AADHAAR_n`, `GSTIN_n`, `MOBILE_n`, `UPI_n`, `IFSC_n`, `PASSPORT_n`, `VOTERID_n`, `CIN_n`, `EMAIL_n`, `CARD_n`, `IP_n` |
 
@@ -30,6 +32,40 @@ Ledger sensitivity is decided from the group hierarchy, so ledgers in sub-groups
 
 The same value always gets the same token within a session, so the AI can still group, count,
 compare and filter (`WHERE party_name = 'DEBTOR_3'`).
+
+## Switching privacy on / off
+
+Point `PRIVACY_CONFIG` at a JSON file (in the MCP client config). The server re-reads the file
+whenever it changes, so edits apply to the next tool call without restarting Claude:
+
+```json
+{
+  "privacyMode": true,
+  "narration": "token",
+  "extraGroups": [],
+  "patterns": ["pan", "aadhaar", "gstin", "indian-mobile", "upi-id", "ifsc", "passport", "voter-id", "cin", "email", "credit-card", "ip-address"]
+}
+```
+
+| Setting | Values |
+|--|--|
+| `privacyMode` | `true` = tokenise personal data; `false` = send everything as-is |
+| `narration` | `token` = whole narration becomes `NARRATION_n`; `redact` = narration text is shared so the AI can read it, with known party/bank/company names and identifiers inside replaced by tokens |
+| `extraGroups` | extra group names whose ledgers are tokenised as `LEDGER_n` |
+| `patterns` | identifier matchers to apply inside text |
+
+Only the user edits this file. The AI has no tool to change it; it can only read the current
+mode with the read-only `privacy-status` tool. If the file cannot be parsed, privacy stays **on**
+and `privacy-status` reports a warning.
+
+Example: for a narration audit set `"narration": "redact"`. A narration such as
+*Being amount received from ACME TRADERS vide UPI ravi.k@okhdfc, PAN ABCDE1234F, against bill 42*
+reaches the AI as
+*Being amount received from DEBTOR_1 vide UPI UPI_1, PAN PAN_1, against bill 42*.
+Set it back to `token` when the audit is done.
+
+Tokens issued earlier in the session keep resolving after a switch, so `export-report` still shows
+real names.
 
 ## How it works
 
@@ -58,7 +94,9 @@ Apache-2.0), with its test cases in `test/pii-patterns.test.mjs` (`npm test`).
 
 | Variable | Default | Description |
 |--|--|--|
+| `PRIVACY_CONFIG` | | Path of the JSON settings file above (overrides the variables below, live) |
 | `PRIVACY_MODE` | `1` | `0` disables the privacy layer |
+| `PRIVACY_NARRATION` | `token` | `redact` shares narration text with names/identifiers inside tokenised |
 | `PRIVACY_EXTRA_GROUPS` | | Extra comma-separated group names whose ledgers are tokenised as `LEDGER_n` (e.g. `Salary Payable,Staff Advances`) |
 | `PRIVACY_PATTERNS` | all | Comma-separated subset of `pan,aadhaar,gstin,indian-mobile,upi-id,ifsc,passport,voter-id,cin,email,credit-card,ip-address` |
 | `REPORT_DIR` | `Documents\Tally MCP Reports` | Folder for exported reports |
@@ -67,7 +105,8 @@ Apache-2.0), with its test cases in `test/pii-patterns.test.mjs` (`npm test`).
 ## Limits
 
 * Names of individuals inside free text are caught only when they match a known sensitive ledger
-  or company name. Narrations are tokenised whole for this reason.
+  or company name. With `narration: "redact"`, a person who is not a ledger (e.g. an employee
+  named only in a narration) is shared as written. Use `token` mode when that matters.
 * Ledgers under accounting-head groups (expenses, income, duties & taxes, fixed assets ...) stay
   visible. If such ledgers are named after people (e.g. salary ledgers per employee), add their
   group to `PRIVACY_EXTRA_GROUPS`.

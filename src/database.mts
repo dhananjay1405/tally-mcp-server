@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { utility } from './utility.mjs';
-import { privacyEnabled, vault, ColumnPolicy } from './privacy.mjs';
+import { isPrivacyEnabled, vault, ColumnPolicy } from './privacy.mjs';
 
 const pg = await PGlite.create('memory://');
 
@@ -19,7 +19,7 @@ export async function cacheTable(lstColumnMetadata: Map<string, string>, data: a
             return '';
 
         // privacy mode: tokenise personal data before it is stored, so no query can return it
-        if (privacyEnabled)
+        if (isPrivacyEnabled())
             data = await vault.protectRows(lstColumnMetadata, data, columnPolicy);
 
         // generate a random table name
