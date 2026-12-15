@@ -18,12 +18,12 @@ Port = 9000
 
 ## Download
 Avoid cloning repository directly. Utility is available for download (with required dependencies) on below link <br>
-[https://excelkida.com/resource/tally-mcp-server-v7.14.zip](https://excelkida.com/resource/tally-mcp-server-v7.14.zip)
+[https://excelkida.com/resource/tally-mcp-server-v7.15.zip](https://excelkida.com/resource/tally-mcp-server-v7.15.zip)
 
 One-click installer **extension** for **Claude Desktop**<br>
-[https://excelkida.com/resource/tally-mcp-server-v7.14.mcpb](https://excelkida.com/resource/tally-mcp-server-v7.14.mcpb)
+[https://excelkida.com/resource/tally-mcp-server-v7.15.mcpb](https://excelkida.com/resource/tally-mcp-server-v7.15.mcpb)
 
-Last updated: version **7.14** [29-Nov-2026]
+Last updated: version **7.15** [15-Dec-2026]
 
 Refer docs/CHANGELOG.md for details
 

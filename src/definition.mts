@@ -69,6 +69,27 @@ export const lstCollectionFields: m.TallyCollectionDefinition[] = [
         ]
     },
     {
+        collection: 'Voucher',
+        description: 'Vouchers, thumb rule is combination of Date, VoucherTypeName and VoucherNumber uniquely identifies a voucher',
+        fields: [
+            { name: 'Guid', datatype: 'string', description: 'unique identifier of the voucher' },
+            { name: 'Date', datatype: 'date' },
+            { name: 'VoucherTypeName', datatype: 'string', description: 'Voucher Type' },
+            { name: 'VoucherNumber', datatype: 'string', description: 'Voucher Number' },
+            { name: 'Reference', datatype: 'string' , description: 'Invoice number mentioned in counter party invoice, this is applicable for Purchase voucher where Invoice number mentioned in sellers Sales Invoice is captured' },
+            { name: 'ReferenceDate', datatype: 'date', description: 'Invoice date mentioned in counter party invoice, this is applicable for Purchase voucher where Invoice date mentioned in sellers Sales Invoice is captured' },
+            { name: 'Narration', datatype: 'string' },
+            { name: 'PartyLedgerName', datatype: 'string', description: 'Ledger name of the party on the voucher (if applicable)' },
+            { name: 'PlaceOfSupply', datatype: 'string', description: 'Place of Supply for the GST' },
+            { name: 'PartyGSTIN', datatype: 'string', description: 'GST number of the party on the voucher' },
+            { name: 'IsAccountingVoucher', datatype: 'boolean', expression: '$$IsAccountingVch:$VoucherTypeName' },
+            { name: 'IsInventoryVoucher', datatype: 'boolean', expression: '$$IsInventoryVch:$VoucherTypeName', description: 'if the voucher affects inventory' },
+            { name: 'IsOrderVoucher', datatype: 'boolean', expression: '$$IsOrderVch:$VoucherTypeName', description: 'Sales Order or Purchase Order type of voucher' },
+            { name: 'IsCancelled', datatype: 'boolean', expression: '$IsCancelled', description: 'if the voucher is cancelled instead of deleted, this is used when user wants audit trail' },
+            { name: 'IsOptional', datatype: 'boolean', expression: '$IsOptional', description: 'if the voucher is optional, usually used when voucher should not affect accounting or inventory' }
+        ]
+    },
+    {
         collection: 'Group',
         fields: [
             { name: 'Name', datatype: 'string' },
