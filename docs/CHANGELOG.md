@@ -1,5 +1,14 @@
 # Release History
 
+### Version: v7.15 [15-Dec-2026]
+
+Fixed:
+* Tool **query-collection** was accepting zero fields creating unexpected behaviour
+
+Added:
+* Definition of fields for quering collection **Voucher** by the tool **query-collection** which can enable extraction of voucher level GSTN, Place of Supply, etc
+* Documenation for setup of Remote MCP Server on Windows Server OS using IIS
+
 ### Version: v7.14 [29-Nov-2026]
 
 Fixed:

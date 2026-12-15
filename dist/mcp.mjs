@@ -12,7 +12,7 @@ export async function registerMcpServer() {
     const mcpServer = new McpServer({
         name: 'Tally Prime MCP Server',
         title: 'Tally Prime',
-        version: '7.0.0'
+        version: '7.15.0'
     });
     mcpServer.registerTool('metadata-collection', {
         title: 'Metadata Collection',
@@ -139,13 +139,20 @@ export async function registerMcpServer() {
             const collection = args.collection.trim();
             const requestedFields = args.fields.map((field) => field.trim());
             const targetCollectionFields = lstCollectionFields.filter(p => p.collection == args.collection).map(p => p.fields)[0];
+            // deny request if no field requested
+            if (requestedFields.length === 0) {
+                return {
+                    isError: true,
+                    content: [{ type: 'text', text: `No fields requested for collection '${collection}'. Use metadata-fields tool to get valid field names.` }]
+                };
+            }
             // Validate that every requested field exists in the collection definition
             const validFieldNames = targetCollectionFields.map(f => f.name);
             const invalidFields = requestedFields.filter(f => !validFieldNames.includes(f));
             if (invalidFields.length > 0) {
                 return {
                     isError: true,
-                    content: [{ type: 'text', text: `The following fields do not exist in collection '${collection}': ${invalidFields.join(', ')}. Use metadata-fields resource to get valid field names.` }]
+                    content: [{ type: 'text', text: `The following fields do not exist in collection '${collection}': ${invalidFields.join(', ')}. Use metadata-fields tool to get valid field names.` }]
                 };
             }
             const requestedFieldsMetadata = targetCollectionFields.filter(p => requestedFields.includes(p.name));
