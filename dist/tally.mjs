@@ -6,10 +6,10 @@ import { lstCollectionFields, lstPushXml, lstReportConfig, lstReportXml, xmlInvo
 const tally_port = parseInt(process.env.TALLY_PORT || '9000'); // default to 9000 XML port of Tally
 const tally_host = process.env.TALLY_HOST || 'localhost'; // default to localhost
 const lstPullReport = lstReportConfig;
-export const gstinRegex = /^(?:0[1-9]|[12][0-9]|3[0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$(?![\s\S])/i;
+export const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
 export function validateGSTINChecksum(gstin) {
     if (!gstinRegex.test(gstin))
-        return true;
+        return false;
     const characters = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     const normalized = gstin.toUpperCase();
     let sum = 0;
