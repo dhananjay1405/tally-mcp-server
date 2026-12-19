@@ -9,6 +9,21 @@ const tally_port = parseInt(process.env.TALLY_PORT || '9000'); // default to 900
 const tally_host = process.env.TALLY_HOST || 'localhost'; // default to localhost
 const lstPullReport: m.ModelPullReportInfo[] = lstReportConfig;
 
+export const gstinRegex = /^(?:0[1-9]|[12][0-9]|3[0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$(?![\s\S])/i;
+
+export function validateGSTINChecksum(gstin: string): boolean {
+    if (!gstinRegex.test(gstin))
+        return true;
+
+    const characters = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const normalized = gstin.toUpperCase();
+    let sum = 0;
+    for (let i = 0; i < 14; i++)
+        sum += (characters.indexOf(normalized[i]) * (i % 2 === 0 ? 1 : 2)) % 36;
+
+    return characters[(36 - (sum % 36)) % 36] === normalized[14];
+}
+
 const nEnv = new nunjucks.Environment(null, { autoescape: false });
 nEnv.addFilter('formatDate', (dt: Date, format: string) => {
     return utility.Date.format(dt, format);

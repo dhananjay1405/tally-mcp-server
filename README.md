@@ -458,6 +458,8 @@ Master ledger object accepts following
 |mailingDetails|(optional) Business Name for mailing purpose, country, state, pincode, address|
 |gstRegistrationDetails|(optional) GST registration details like GST Number, Registration Type, Place of Supply (state)|
 
+GST numbers matching the standard GSTIN format are checked for a valid checksum. Other values are passed through without checksum validation.
+
 **Output**
 JSON result returned by import operation (success/failure details).
 
