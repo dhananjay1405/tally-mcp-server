@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import dotenv from 'dotenv';
-import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateGSTINChecksum, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount } from './tally.mjs';
+import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount } from './tally.mjs';
 import { cacheTable, executeSQL } from './database.mjs';
 import { lstCollectionFields, lstOptionCountryState } from './definition.mjs';
 import { utility } from './utility.mjs';
@@ -658,7 +658,7 @@ export async function registerMcpServer() {
                         pincode: z.string().regex(/^\d{6}$/).optional().describe('pincode for mailing details 6 digit number, set it blank to reset it, set it undefined to keep it unchanged'),
                     }).optional().describe('optional mailing details for the ledger'),
                     gstRegistrationDetails: z.object({
-                        gstin: z.string().regex(/^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/).optional().describe('GSTIN or GST number'),
+                        gstin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('GSTIN or GST number'),
                         registrationType: z.enum(['Composition', 'Regular', 'Unregistered/Consumer', 'Government entity / TDS', 'Regular - SEZ', 'Regular-Deemed Exporter', 'Regular-Exports (EOU)', 'e-Commerce Operator', 'Input Service Distributor', 'Embassy/UN Body', 'Non-Resident Taxpayer']).optional().describe('GST registration type'),
                         placeOfSupply: z.string().optional().describe('place of supply for GST, validate it using query-option-values tool with input optionName as country-state with value of state property, set it blank to reset it to Not Applicable, set it undefined to keep it unchanged'),
                     }).optional().describe('optional GST registration details for the ledger, applicable only if country in mailing details is India'),
@@ -673,15 +673,6 @@ export async function registerMcpServer() {
         }, async (args) => {
             try {
                 if (Array.isArray(args.masters) && args.masters.length > 0) {
-                    for (const master of args.masters) {
-                        const gstin = master.gstRegistrationDetails?.gstin;
-                        if (gstin !== undefined && !validateGSTINChecksum(gstin)) {
-                            return {
-                                isError: true,
-                                content: [{ type: 'text', text: `Invalid GSTIN checksum for ledger ${master.name}` }]
-                            };
-                        }
-                    }
                     let objMasterInput = new Map();
                     let lstObjMasters = [];
                     // assign books begin from date by calling queryCollection
