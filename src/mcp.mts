@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import dotenv from 'dotenv';
 import * as m from './models.mjs';
-import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount } from './tally.mjs';
+import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateGSTINChecksum, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount } from './tally.mjs';
 import { cacheTable, executeSQL } from './database.mjs';
 import { lstCollectionFields, lstOptionCountryState } from './definition.mjs';
 import { utility } from './utility.mjs';
@@ -783,7 +783,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               pincode: z.string().regex(/^\d{6}$/).optional().describe('pincode for mailing details 6 digit number, set it blank to reset it, set it undefined to keep it unchanged'),
             }).optional().describe('optional mailing details for the ledger'),
             gstRegistrationDetails: z.object({
-              gstin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('GSTIN or GST number'),
+              gstin: z.string().regex(/^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/).optional().describe('GSTIN or GST number'),
               registrationType: z.enum(['Composition', 'Regular', 'Unregistered/Consumer', 'Government entity / TDS', 'Regular - SEZ', 'Regular-Deemed Exporter', 'Regular-Exports (EOU)', 'e-Commerce Operator', 'Input Service Distributor', 'Embassy/UN Body', 'Non-Resident Taxpayer']).optional().describe('GST registration type'),
               placeOfSupply: z.string().optional().describe('place of supply for GST, validate it using query-option-values tool with input optionName as country-state with value of state property, set it blank to reset it to Not Applicable, set it undefined to keep it unchanged'),
             }).optional().describe('optional GST registration details for the ledger, applicable only if country in mailing details is India'),
@@ -819,7 +819,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               booksBeginFrom = resultBooksBeginFrom.filter((item) => item.Name === args.targetCompany)[0].BooksFrom;
             }
 
-            args.masters.forEach((master) => {
+            for (const master of args.masters) {
               let objLedger: any = {};
               if (master._name) objLedger._name = master._name;
               if (master.name) objLedger.name = master.name;
@@ -830,8 +830,24 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.mailingDetails.applicableFrom = booksBeginFrom;
               }
               if (master.gstRegistrationDetails) {
+                // Mailing details country must be set to India to enable GST details
+                if (!objLedger.mailingDetails || objLedger.mailingDetails.country !== 'India') {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Mailing details country must be set to India to enable GST details' }]
+                  }
+                }
+
+                // validate GSTIN checksum if GSTIN is provided
+                if (master.gstRegistrationDetails.gstin && !validateGSTINChecksum(master.gstRegistrationDetails.gstin)) {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Invalid GST Number' }]
+                  }
+                }
                 objLedger.gstRegistrationDetails = master.gstRegistrationDetails;
                 objLedger.gstRegistrationDetails.applicableFrom = booksBeginFrom;
+
               }
               if (master.isBillWise !== undefined) {
                 objLedger.isBillWise = master.isBillWise;
@@ -841,7 +857,7 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.billCreditPeriod = creditDays;
               }
               lstObjMasters.push(objLedger);
-            });
+            }
 
             objMasterInput.set('masters', lstObjMasters);
 
