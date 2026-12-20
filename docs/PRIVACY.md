@@ -24,7 +24,8 @@ original behaviour.
 | Company names | `COMPANY_n` |
 | Narrations | `NARRATION_n` (default), or readable text with names and identifiers inside tokenised (`narration: "redact"`) |
 | Mailing name, address, pincode, phone / mobile, email, GSTIN fields | `MAILNAME_n`, `ADDRESS_n`, `PINCODE_n`, `PHONE_n`, `EMAIL_n`, `GSTIN_n` |
-| State on ledgers / company (`LedStateName`, `StateName`) | `STATE_n` (default), or real names with `state: "keep"` |
+| Voucher party (`PartyLedgerName`) and party GSTIN | same tokens as the ledger (`DEBTOR_n`, `CREDITOR_n`, `BANK_n` ...; `PARTY_n` if not a known ledger) and `GSTIN_n` |
+| State on ledgers / company / vouchers (`LedStateName`, `StateName`, `PlaceOfSupply`) | `STATE_n` (default), or real names with `state: "keep"` |
 | Identifiers found inside any other text | `PAN_n`, `AADHAAR_n`, `GSTIN_n`, `MOBILE_n`, `UPI_n`, `IFSC_n`, `PASSPORT_n`, `VOTERID_n`, `CIN_n`, `EMAIL_n`, `CARD_n`, `IP_n` |
 
 Ledger sensitivity is decided from the group hierarchy, so ledgers in sub-groups (for example

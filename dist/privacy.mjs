@@ -121,6 +121,10 @@ export function collectionFieldPolicy(collection, field) {
         return LEDGER;
     if (c === 'bill' && f === 'parent')
         return LEDGER;
+    if (c === 'voucher' && f === 'partyledgername')
+        return LEDGER;
+    if (f === 'guid')
+        return KEEP;
     if (f === 'mailingname')
         return tokenPolicy('MAILNAME');
     if (f.includes('address'))
@@ -135,7 +139,7 @@ export function collectionFieldPolicy(collection, field) {
         return tokenPolicy('GSTIN');
     if (f.includes('narration'))
         return narrationPolicy();
-    if (f.includes('statename'))
+    if (f.includes('statename') || f === 'placeofsupply')
         return getSettings().state === 'keep' ? KEEP : tokenPolicy('STATE');
     return SCAN;
 }

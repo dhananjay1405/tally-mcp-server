@@ -150,6 +150,8 @@ export function collectionFieldPolicy(collection: string, field: string): Column
     if (c === 'company' && f === 'name') return tokenPolicy('COMPANY');
     if (c === 'ledger' && f === 'name') return LEDGER;
     if (c === 'bill' && f === 'parent') return LEDGER;
+    if (c === 'voucher' && f === 'partyledgername') return LEDGER;
+    if (f === 'guid') return KEEP;
     if (f === 'mailingname') return tokenPolicy('MAILNAME');
     if (f.includes('address')) return tokenPolicy('ADDRESS');
     if (f === 'pincode') return tokenPolicy('PINCODE');
@@ -157,7 +159,7 @@ export function collectionFieldPolicy(collection: string, field: string): Column
     if (f.includes('phone') || f.includes('mobile')) return tokenPolicy('PHONE');
     if (f === 'gstn' || f.includes('gstin')) return tokenPolicy('GSTIN');
     if (f.includes('narration')) return narrationPolicy();
-    if (f.includes('statename')) return getSettings().state === 'keep' ? KEEP : tokenPolicy('STATE');
+    if (f.includes('statename') || f === 'placeofsupply') return getSettings().state === 'keep' ? KEEP : tokenPolicy('STATE');
     return SCAN;
 }
 
