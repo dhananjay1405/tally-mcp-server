@@ -61,6 +61,8 @@
                     {% endfor %}
                     <COLLECTION NAME="MyCollection">
                         <TYPE>{{ collection }}</TYPE>
+                        {# Tally leaves party, narration, GST and reference methods of vouchers blank unless fetched explicitly #}
+                        {% if collection == "Voucher" %}<FETCH>{% set comma = joiner() %}{% for field in fields -%}{% if not field.expression or field.expression == "$" + field.name %}{{ comma() }}{{ field.name }}{% endif %}{%- endfor %}</FETCH>{% endif %}
                         {% if filters.length %}
                         <FILTER>{% set comma = joiner() %}{% for filter in filters -%}{{ comma() }}fltr_{{ filter.name }}{%- endfor %}</FILTER>
                         <FETCH>{% set comma = joiner() %}{% for field in fields -%}{{ comma() }}fld_{{ field.name }}{%- endfor %}</FETCH>

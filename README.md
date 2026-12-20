@@ -2,6 +2,14 @@
 Tally Prime MCP (Model Context Protocol) Server implementation to feed Tally Prime ERP data to popular LLM like Claude, ChatGPT supporting MCP client. This MCP Server helps expose functionalities of Tally to LLM directly.
 
 
+## Privacy mode
+This build tokenises personal data before it reaches the AI model: party, bank, capital and loan
+ledgers, company names, narrations, addresses, phone numbers, emails, GSTINs and Indian identifiers
+(PAN, Aadhaar, UPI, IFSC ...) become tokens such as `DEBTOR_3` or `NARRATION_12`. Only financial
+transaction data (amounts, dates, quantities, accounting heads) is shared as-is. Reports with real
+names are produced locally with the `export-report` and `export-query` tools. It is on by default
+and can be switched on/off, or narrations opened up for audits, from a config file without a restart. See [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## Prerequisites
 * Tally Prime (Silver / Gold)
 * Node JS

@@ -27,12 +27,33 @@ export function escapeDoubleQuotesTDL(expr: string): string {
 
     let retval = expr;
 
+    // names stored in Tally with line breaks (common after Excel imports) arrive as character
+    // references; turn them back into characters so they can be matched exactly below
+    retval = retval.replace(/&#13;/g, '\r').replace(/&#10;/g, '\n');
+
     // escape special XML characters excluding single and double quotes
     retval = retval.replace(/\&/g, '&amp;');
     retval = retval.replace(/\</g, '&lt;');
     retval = retval.replace(/\>/g, '&gt;');
 
-    if (!retval.includes('"')) // no double quotes, safe to wrap in double quotes
+    if (/[\r\n]/.test(retval)) {
+        // line breaks cannot be written inside a TDL string literal: concatenate the quoted parts
+        // with $$StrByCharCode for CR (13), LF (10) and double quote (34)
+        const parts: string[] = [];
+        let current = '';
+        for (const ch of retval) {
+            if (ch === '"' || ch === '\r' || ch === '\n') {
+                if (current) parts.push(`"${current}"`);
+                current = '';
+                parts.push(`$$StrByCharCode:${ch.charCodeAt(0)}`);
+            } else {
+                current += ch;
+            }
+        }
+        if (current) parts.push(`"${current}"`);
+        return '(' + parts.join(' + ') + ')';
+    }
+    else if (!retval.includes('"')) // no double quotes, safe to wrap in double quotes
         retval = `"${retval}"`;
     else if (retval.includes('"') && !retval.includes(`'`)) // contains double quotes but no single quotes, safe to wrap in single quotes
         retval = `'${retval}'`;
