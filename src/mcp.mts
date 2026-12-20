@@ -799,16 +799,6 @@ export async function registerMcpServer(): Promise<McpServer> {
       async (args) => {
         try {
           if (Array.isArray(args.masters) && args.masters.length > 0) {
-            for (const master of args.masters) {
-              const gstin = master.gstRegistrationDetails?.gstin;
-              if (gstin !== undefined && !validateGSTINChecksum(gstin)) {
-                return {
-                  isError: true,
-                  content: [{ type: 'text', text: `Invalid GSTIN checksum for ledger ${master.name}` }]
-                };
-              }
-            }
-
             let objMasterInput: Map<string, any> = new Map();
             let lstObjMasters: any[] = [];
 
@@ -829,7 +819,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               booksBeginFrom = resultBooksBeginFrom.filter((item) => item.Name === args.targetCompany)[0].BooksFrom;
             }
 
-            args.masters.forEach((master) => {
+            for (const master of args.masters) {
               let objLedger: any = {};
               if (master._name) objLedger._name = master._name;
               if (master.name) objLedger.name = master.name;
@@ -840,8 +830,24 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.mailingDetails.applicableFrom = booksBeginFrom;
               }
               if (master.gstRegistrationDetails) {
+                // Mailing details country must be set to India to enable GST details
+                if (!objLedger.mailingDetails || objLedger.mailingDetails.country !== 'India') {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Mailing details country must be set to India to enable GST details' }]
+                  }
+                }
+
+                // validate GSTIN checksum if GSTIN is provided
+                if (master.gstRegistrationDetails.gstin && !validateGSTINChecksum(master.gstRegistrationDetails.gstin)) {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Invalid GST Number' }]
+                  }
+                }
                 objLedger.gstRegistrationDetails = master.gstRegistrationDetails;
                 objLedger.gstRegistrationDetails.applicableFrom = booksBeginFrom;
+
               }
               if (master.isBillWise !== undefined) {
                 objLedger.isBillWise = master.isBillWise;
@@ -851,7 +857,7 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.billCreditPeriod = creditDays;
               }
               lstObjMasters.push(objLedger);
-            });
+            }
 
             objMasterInput.set('masters', lstObjMasters);
 

@@ -9,20 +9,7 @@ const tally_port = parseInt(process.env.TALLY_PORT || '9000'); // default to 900
 const tally_host = process.env.TALLY_HOST || 'localhost'; // default to localhost
 const lstPullReport: m.ModelPullReportInfo[] = lstReportConfig;
 
-export const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
 
-export function validateGSTINChecksum(gstin: string): boolean {
-    if (!gstinRegex.test(gstin))
-        return false;
-
-    const characters = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const normalized = gstin.toUpperCase();
-    let sum = 0;
-    for (let i = 0; i < 14; i++)
-        sum += (characters.indexOf(normalized[i]) * (i % 2 === 0 ? 1 : 2)) % 36;
-
-    return characters[(36 - (sum % 36)) % 36] === normalized[14];
-}
 
 const nEnv = new nunjucks.Environment(null, { autoescape: false });
 nEnv.addFilter('formatDate', (dt: Date, format: string) => {
@@ -30,6 +17,26 @@ nEnv.addFilter('formatDate', (dt: Date, format: string) => {
 });
 nEnv.addFilter('escapeDoubleQuotesTDL', escapeDoubleQuotesTDL);
 
+export function validateGSTINChecksum(gstin: string): boolean {
+    const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
+
+    if (!gstinRegex.test(gstin))
+        return false;
+
+    const gstnCodepointChars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const mod = 36;
+    let factor = 1, sum = 0, checkCodePoint = 0;
+
+    for (let i = 0; i <= 13; i++) { // iterate over the first 14 characters of the GSTIN
+        let codePoint = gstnCodepointChars.indexOf(gstin.charAt(i));
+        let digit = factor * codePoint;
+        factor = factor === 2 ? 1 : 2;
+        digit = (digit / mod) + (digit % mod);
+        sum += Math.floor(digit);
+    }
+    checkCodePoint = (mod - (sum % mod)) % mod;
+    return gstnCodepointChars.charAt(checkCodePoint) === gstin.charAt(gstin.length - 1);
+}
 
 export function escapeDoubleQuotesTDL(expr: string): string {
     /*
