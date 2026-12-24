@@ -36,6 +36,11 @@
                         {% if master.mailingDetails %}
                         <LEDMAILINGDETAILS.LIST>
                             <APPLICABLEFROM>{{ master.mailingDetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>
+                            {% if master.mailingDetails.address != undefined %}
+                            <ADDRESS.LIST TYPE="String">
+                                <ADDRESS>{{ master.mailingDetails.address | escape }}</ADDRESS>
+                            </ADDRESS.LIST>
+                            {% endif %}
                             {% if master.mailingDetails.name != undefined %}
                             <MAILINGNAME>{{ master.mailingDetails.name | escape }}</MAILINGNAME>
                             {% endif %}
@@ -45,6 +50,7 @@
                             <PINCODE>{{ master.mailingDetails.pincode | escape }}</PINCODE>
                             {% endif %}
                         </LEDMAILINGDETAILS.LIST>
+                        {% endif %}
                         {% if master.gstRegistrationDetails %}
                         <LEDGSTREGDETAILS.LIST>
                             <APPLICABLEFROM>{{ master.gstRegistrationDetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>

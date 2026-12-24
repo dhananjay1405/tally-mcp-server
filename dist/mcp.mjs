@@ -12,7 +12,7 @@ export async function registerMcpServer() {
     const mcpServer = new McpServer({
         name: 'Tally Prime MCP Server',
         title: 'Tally Prime',
-        version: '7.15.0'
+        version: '7.16.0'
     });
     mcpServer.registerTool('metadata-collection', {
         title: 'Metadata Collection',

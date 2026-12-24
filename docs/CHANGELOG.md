@@ -1,5 +1,17 @@
 # Release History
 
+### Version: v7.16 [24-Dec-2026]
+
+Fixed:
+* Address field captured by tool *ledger-create-update* was not implemented in Tally XML request due to which it was getting ommited, now included
+* Fields were not getting fetched due to incorrect placement of FETCH XML tag in Tally XML request as pointed out in [#65](https://github.com/dhananjay1405/tally-mcp-server/issues/65)
+* Fields with datatype **quantity** Tail Units were not being handled correctly
+* Autocomplete (or Auto Suggest) of State for respective countries JSON object had a small inconsistency due to which LLM was doing extra work of streamlining it
+* Part Number field was incorrect capturing Base Units as pointed on in [#65](https://github.com/dhananjay1405/tally-mcp-server/issues/65)
+
+Added:
+* Field **Description** and **Notes** added to the collection definition of **Ledger** and **StockItem** for deeper analysis requirements
+
 ### Version: v7.15 [15-Dec-2026]
 
 Fixed:
