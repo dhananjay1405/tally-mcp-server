@@ -1,5 +1,11 @@
 # Release History
 
+### Unreleased
+
+Added:
+* Tool **voucher-sales** to create Sales vouchers in Tally Prime, as item invoice with stock items or as accounting voucher without stock items
+* Field **NumberingMethod** added to the collection definition of **VoucherType**
+
 ### Version: v7.16 [24-Dec-2026]
 
 Fixed:

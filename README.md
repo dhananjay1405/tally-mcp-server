@@ -632,6 +632,57 @@ JSON result returned by import operation (success/failure details).
 **Sample Prompt**
 Book a cash withdrawl of 5000 from HDF bank on 15-dec-2021 in tally
 
+### voucher-sales
+Creates one or more Sales vouchers in Tally, either as an item invoice (with stock items) or as an accounting voucher (without stock items).
+
+**Input**
+|Argument|Description|
+|--|--|
+|targetCompany (optional)|Company name (defaults to active company)|
+|vouchers|Array of sales voucher objects to create|
+
+Sales voucher object accepts following:
+
+|Property|Description|
+|--|--|
+|isoptional (optional)|Set to `true` to create an Optional voucher. It must be manually made regular in Tally to affect the books of accounts.|
+|date|Voucher date in YYYY-MM-DD|
+|voucherType (optional)|Sales voucher type; must belong to the Sales parent (defaults to `Sales`)|
+|voucherNumber (optional)|Voucher / invoice number. Required if the voucher type numbering is `Manual` or `Automatic (Manual Override)`, as Tally does not assign a number on import|
+|narration (optional)|Narration text|
+|partyLedger|Customer ledger, or cash/bank ledger for cash sales|
+|partyAmount|Total invoice value including taxes; must be negative (debit)|
+|inventoryEntry (optional)|Array of stock items sold; skip it for sales without stock items|
+|accountingEntry (optional)|Array of other ledger entries such as GST, freight, discount, round off (and the sales ledger when `inventoryEntry` is not used)|
+
+At least one of `inventoryEntry` or `accountingEntry` is required. Total of `partyAmount`, stock item amounts and `accountingEntry` amounts must be zero.
+
+Inventory entry object accepts following:
+
+|Property|Description|
+|--|--|
+|stockItemName|Stock item name|
+|quantity|Quantity sold in base unit of the stock item; always positive|
+|rate|Rate per base unit, before discount and excluding tax. Line amount is calculated as quantity x rate less discount|
+|discountPercent (optional)|Discount percentage on the rate|
+|salesLedger|Sales ledger credited for the item|
+|godownName (optional)|Godown / location from which stock is sold|
+
+Accounting entry object accepts following:
+
+|Property|Description|
+|--|--|
+|ledgerName|Ledger name|
+|amount|Amount for the ledger; positive is credit and negative is debit|
+
+**Note:** GST is not calculated automatically and must be passed as ledger entries. Address, state (also used as place of supply), GST registration type and GSTIN are copied from the party ledger. Bill-wise references and batch / expiry details are not captured.
+
+**Output**
+JSON result returned by import operation (success/failure details).
+
+**Sample Prompt**
+Book a sale of 10 Nos of Keyboard at 500 each plus 9% CGST and 9% SGST to Amazon on 15-Nov-2021 in tally
+
 ### set-company
 Sets active company context in Tally Prime.
 

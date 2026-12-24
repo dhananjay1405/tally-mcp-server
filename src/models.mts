@@ -89,3 +89,25 @@ export interface VoucherBase {
 export interface VoucherAccounting extends VoucherBase {
     accountingEntry: VoucherAccountingEntry[];
 }
+
+export interface VoucherInventoryEntry {
+    stockItemName: string;
+    quantity: number;
+    unit: string;
+    rate: number;
+    discountPercent?: number;
+    amount: number;
+    salesLedger: string;
+    godownName?: string;
+}
+
+export interface VoucherSales extends VoucherAccounting {
+    partyLedger: string;
+    partyMailingName?: string;
+    partyAddress?: string;
+    partyCountry?: string;
+    partyState?: string;
+    partyGstRegistrationType?: string;
+    partyGstin?: string;
+    inventoryEntry: VoucherInventoryEntry[];
+}

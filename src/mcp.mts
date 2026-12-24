@@ -1475,6 +1475,186 @@ export async function registerMcpServer(): Promise<McpServer> {
       }
     );
 
+    mcpServer.registerTool(
+      'voucher-sales',
+      {
+        title: 'Sales Voucher',
+        description: `creates sales voucher(s) in Tally Prime, either as item invoice with stock items (inventoryEntry) or as accounting voucher without stock items (only accountingEntry). GST or any other tax is not calculated automatically, it must be passed as separate ledger lines in accountingEntry`,
+        inputSchema: {
+          targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
+          vouchers: z.array(z.object({
+            isoptional: z.boolean().optional().default(false).describe('indicates if the voucher is optional, to be used when user wants to be on safe side, if this option is set to true then notify user that they need to manually make it regular to effect the books of accounts'),
+            date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('voucher date'),
+            voucherType: z.string().optional().default('Sales').describe('voucher type validate using list-master tool with collection as vouchertype with parent as Sales'),
+            voucherNumber: z.string().optional().describe('voucher number or invoice number for the voucher. mandatory if NumberingMethod of the voucher type is Manual or Automatic (Manual Override), since Tally does not assign it on import. find the last number used with query-collection tool on Voucher collection and confirm next number with user'),
+            narration: z.string().optional().describe('narration for the voucher'),
+            partyLedger: z.string().describe('customer ledger for credit sales, or cash / bank ledger for cash sales, validate it using list-master tool with collection as ledger'),
+            partyAmount: z.number().negative().describe('total invoice value including taxes, should always be negative since it is debit'),
+            inventoryEntry: z.array(z.object({
+              stockItemName: z.string().describe('stock item name validate it using list-master tool with collection as stockitem'),
+              quantity: z.number().positive().describe('quantity sold in the base unit of the stock item, always positive'),
+              rate: z.number().nonnegative().describe('rate per base unit before discount and excluding tax. line amount is calculated as quantity x rate less discountPercent, rounded to 2 decimals'),
+              discountPercent: z.number().min(0).max(100).optional().describe('optional discount percentage on the rate, example 5 for 5%'),
+              salesLedger: z.string().describe('sales income ledger credited for this item, validate it using list-master tool with collection as ledger'),
+              godownName: z.string().optional().describe('optional godown or location from which stock is sold, validate it using list-master tool with collection as godown')
+            })).optional().default([]).describe('stock items sold, skip it for sales without stock items. do not repeat the amount of these items in accountingEntry'),
+            accountingEntry: z.array(z.object({
+              ledgerName: z.string().describe('ledger name validate it using list-master tool with collection as ledger'),
+              amount: z.number().describe('amount for the ledger, positive for credit and negative for debit')
+            })).optional().default([]).describe('ledger entries other than the party ledger, like GST / tax, freight, discount, round off, and also sales income ledger when inventoryEntry is not used. total of partyAmount, amount of inventoryEntry and accountingEntry should be zero')
+          })).min(1)
+        },
+        annotations: {
+          readOnlyHint: false,
+          openWorldHint: false,
+          destructiveHint: true,
+          idempotentHint: false
+        }
+      },
+      async (args) => {
+        try {
+
+          // Validate voucher type exists in the system before proceeding by iterating through individual vouchers
+          let lstInvalidVoucherTypes: string[] = await validateVoucherTypeParent(args.vouchers.map(v => v.voucherType), 'Sales', args.targetCompany);
+          if (lstInvalidVoucherTypes.length > 0) {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: JSON.stringify(`Invalid Voucher Type(s): ${lstInvalidVoucherTypes.join(', ')}`) }]
+            };
+          }
+
+          // Tally silently saves voucher with blank number for manual or manual override numbering, so number is mandatory for these
+          if (args.vouchers.some(v => !v.voucherNumber)) {
+            let lstManualVoucherTypes = (await queryCollection('VoucherType', ['Name', 'NumberingMethod'], new Map<string, string>(), args.targetCompany)).filter(t => /manual/i.test(t.NumberingMethod)).map(t => t.Name);
+            let lstMissingNumberTypes = args.vouchers.filter(v => !v.voucherNumber && lstManualVoucherTypes.includes(v.voucherType)).map(v => v.voucherType);
+            if (lstMissingNumberTypes.length > 0) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`voucherNumber is required for voucher type(s): ${[...new Set(lstMissingNumberTypes)].join(', ')}, as Tally does not assign number automatically on import for its numbering method`) }]
+              };
+            }
+          }
+
+          // validate if all the ledger names (party, sales and other ledgers) exist in the system
+          let lstLedgerNames = args.vouchers.map(v => [v.partyLedger, ...v.inventoryEntry.map(e => e.salesLedger), ...v.accountingEntry.map(e => e.ledgerName)]).flat();
+          let invalidLedgerNames: string[] = await validateLedgers(lstLedgerNames, args.targetCompany);
+          if (invalidLedgerNames.length > 0) {
+            return {
+              isError: true,
+              content: [{ type: 'text', text: JSON.stringify(`Invalid Ledger(s): ${invalidLedgerNames.join(', ')}`) }]
+            };
+          }
+
+          // validate stock items and obtain their base unit, which is required by Tally along with quantity and rate
+          let mapStockItemUnit = new Map<string, string>();
+          let lstInventoryEntries = args.vouchers.map(v => v.inventoryEntry).flat();
+          if (lstInventoryEntries.length > 0) {
+            for (const item of await queryCollection('StockItem', ['Name', 'Unit'], new Map<string, string>(), args.targetCompany)) {
+              mapStockItemUnit.set(item.Name, item.Unit);
+            }
+
+            let lstInvalidItems = lstInventoryEntries.map(e => e.stockItemName).filter(name => !mapStockItemUnit.has(name));
+            if (lstInvalidItems.length > 0) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`Invalid Stock Item(s): ${lstInvalidItems.join(', ')}`) }]
+              };
+            }
+
+            let lstItemsWithoutUnit = lstInventoryEntries.map(e => e.stockItemName).filter(name => !mapStockItemUnit.get(name));
+            if (lstItemsWithoutUnit.length > 0) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`Stock Item(s) without unit of measurement cannot be sold by quantity: ${lstItemsWithoutUnit.join(', ')}`) }]
+              };
+            }
+          }
+
+          // validate godowns if specified
+          let lstGodownNames = lstInventoryEntries.filter(e => e.godownName).map(e => e.godownName);
+          if (lstGodownNames.length > 0) {
+            let lstGodowns = (await queryCollection('Godown', ['Name'], new Map<string, string>(), args.targetCompany)).map(g => g.Name);
+            let lstInvalidGodowns = lstGodownNames.filter(name => !lstGodowns.includes(name));
+            if (lstInvalidGodowns.length > 0) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`Invalid Godown(s): ${lstInvalidGodowns.join(', ')}`) }]
+              };
+            }
+          }
+
+          // obtain state and GST details of party ledgers, since Tally invoice stores its own copy of these used in GST returns
+          let mapPartyDetails = new Map<string, any>();
+          for (const ledger of await queryCollection('Ledger', ['Name', 'MailingName', 'MailingAddress', 'LedStateName', 'CountryName', 'GSTN', 'GSTRegType'], new Map<string, string>(), args.targetCompany)) {
+            mapPartyDetails.set(ledger.Name, ledger);
+          }
+
+          let lstTargetVouchers: m.VoucherSales[] = [];
+          for (const voucher of args.vouchers) {
+            const voucherDate = utility.Date.parse(voucher.date, 'yyyy-MM-dd');
+            if (!voucherDate) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`Invalid date for voucher: ${voucher.date}`) }]
+              };
+            }
+
+            if (voucher.inventoryEntry.length === 0 && voucher.accountingEntry.length === 0) {
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify('Either inventoryEntry or accountingEntry is required for the voucher') }]
+              };
+            }
+
+            let objVoucher: m.VoucherSales = {
+              ...voucher,
+              date: voucherDate,
+              partyMailingName: mapPartyDetails.get(voucher.partyLedger)?.MailingName,
+              partyAddress: mapPartyDetails.get(voucher.partyLedger)?.MailingAddress,
+              partyCountry: mapPartyDetails.get(voucher.partyLedger)?.CountryName,
+              partyState: mapPartyDetails.get(voucher.partyLedger)?.LedStateName,
+              partyGstRegistrationType: mapPartyDetails.get(voucher.partyLedger)?.GSTRegType,
+              partyGstin: mapPartyDetails.get(voucher.partyLedger)?.GSTN,
+              // party ledger is always the first accounting entry
+              accountingEntry: [{ ledgerName: voucher.partyLedger, amount: voucher.partyAmount }, ...voucher.accountingEntry],
+              inventoryEntry: voucher.inventoryEntry.map(e => ({
+                ...e,
+                unit: mapStockItemUnit.get(e.stockItemName) || '',
+                amount: Math.round(parseFloat((e.quantity * e.rate * (100 - (e.discountPercent || 0))).toPrecision(15))) / 100 // toPrecision removes floating point noise before rounding
+              }))
+            };
+            await stripExtraDecimalVoucherAmount(objVoucher);
+
+            // validate if party amount, stock item amounts and other ledger amounts sum to zero
+            const lstAllEntries: m.VoucherAccountingEntry[] = [...objVoucher.accountingEntry, ...objVoucher.inventoryEntry.map(e => ({ ledgerName: e.salesLedger, amount: e.amount }))];
+            if (!await validateVoucherDebitCreditBalancing({ ...objVoucher, accountingEntry: lstAllEntries })) {
+              const difference = lstAllEntries.reduce((sum, e) => sum + Math.round(e.amount * 100), 0) / 100;
+              return {
+                isError: true,
+                content: [{ type: 'text', text: JSON.stringify(`Debit and Credit do not balance for voucher dated ${voucher.date}, total of partyAmount, inventoryEntry (quantity x rate less discount) and accountingEntry must be zero but found ${difference}`) }]
+              };
+            }
+
+            lstTargetVouchers.push(objVoucher);
+          }
+
+          let objVoucherInput: Map<string, any> = new Map();
+          objVoucherInput.set('vouchers', lstTargetVouchers);
+          if (args.targetCompany) objVoucherInput.set('targetCompany', args.targetCompany);
+          const result = await importMastersTransactions('voucher-sales', objVoucherInput);
+
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result) }]
+          };
+        } catch (err) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: JSON.stringify(err) }]
+          };
+        }
+      }
+    );
+
   }
 
   return mcpServer;
