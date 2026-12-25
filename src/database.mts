@@ -133,7 +133,7 @@ export async function executeSQL(sql: string, format: string = 'JSON Array of Ob
         }
 
         if (format === 'Markdown Table') {
-            const escapeMarkdown = (value: string): string => value.replace(/\|/g, '\\|');
+            const escapeMarkdown = (value: string): string => value.replace(/\|/g, '\\|').replace(/\r/g, '\\r').replace(/\n/g, '\\n'); // line break would split the table row
 
             let retval = '| ' + lstHeader.map((h) => escapeMarkdown(h)).join(' | ') + ' |\n';
             retval += '| ' + lstHeader.map(() => '---').join(' | ') + ' |\n';

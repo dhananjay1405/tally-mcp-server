@@ -112,7 +112,7 @@ export async function executeSQL(sql, format = 'JSON Array of Objects') {
             return retval.slice(0, -1);
         }
         if (format === 'Markdown Table') {
-            const escapeMarkdown = (value) => value.replace(/\|/g, '\\|');
+            const escapeMarkdown = (value) => value.replace(/\|/g, '\\|').replace(/\r/g, '\\r').replace(/\n/g, '\\n'); // line break would split the table row
             let retval = '| ' + lstHeader.map((h) => escapeMarkdown(h)).join(' | ') + ' |\n';
             retval += '| ' + lstHeader.map(() => '---').join(' | ') + ' |\n';
             for (const row of normalizedRows) {

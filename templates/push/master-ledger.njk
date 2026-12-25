@@ -15,7 +15,7 @@
             <REQUESTDATA>
                 {% for master in masters %}
                 <TALLYMESSAGE>
-                    <LEDGER NAME="{{ master._name or master.name | escape }}" ACTION="Create">
+                    <LEDGER NAME="{{ (master._name or master.name) | escape }}" ACTION="Create">
                         <LANGUAGENAME.LIST>
                             <NAME.LIST>
                                 <NAME>{{ master.name | escape }}</NAME>
