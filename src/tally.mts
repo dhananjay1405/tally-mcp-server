@@ -242,7 +242,7 @@ export async function queryCollection(targetCollection: string, lstFields: strin
                     let _value = rowObj[field.name.toUpperCase()].toString();
                     let value: number | string | boolean | Date | null | undefined = undefined;
                     if (field.datatype == 'boolean')
-                        value = _value == 'Yes';
+                        value = _value == '1' || _value == 'Yes'; // 1 / 0 from the query template, Yes / No from fields having their own expression
                     else if (field.datatype == 'number' || field.datatype == 'amount' || field.datatype == 'quantity' || field.datatype == 'rate')
                         value = parseFloat(_value);
                     else if (field.datatype == 'date')
