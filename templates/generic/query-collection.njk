@@ -50,7 +50,7 @@
                         {% elif field.datatype == "number" %}
                         <SET>if $$IsEmpty:${{ field.name }} then 0 else $$StringFindAndReplace:($$String:${{ field.name }}):"(-)":"-"</SET>
                         {% elif field.datatype == "quantity" %}
-                        <SET>$$StringFindAndReplace:(if $$IsInwards:${{ field.name }} then $$Number:$$String:${{ field.name }}"TailUnits" else -$$Number:$$String:${{ field.name }}:"TailUnits"):"(-)":"-"</SET>
+                        <SET>$$StringFindAndReplace:(if $$IsInwards:${{ field.name }} then $$Number:$$String:${{ field.name }}:"TailUnits" else -$$Number:$$String:${{ field.name }}:"TailUnits"):"(-)":"-"</SET>
                         {% elif field.datatype == "rate" %}
                         <SET>if $$IsEmpty:${{ field.name }} then 0 else $$Number:${{ field.name }}</SET>
                         {% else %}
@@ -61,9 +61,9 @@
                     {% endfor %}
                     <COLLECTION NAME="MyCollection">
                         <TYPE>{{ collection }}</TYPE>
+                        <FETCH>{% set comma = joiner() %}{% for field in fields -%}{% if field.expression is undefined %}{{ comma() }}{{ field.name }}{% endif %}{%- endfor %}</FETCH>
                         {% if filters.length %}
                         <FILTER>{% set comma = joiner() %}{% for filter in filters -%}{{ comma() }}fltr_{{ filter.name }}{%- endfor %}</FILTER>
-                        <FETCH>{% set comma = joiner() %}{% for field in fields -%}{{ comma() }}fld_{{ field.name }}{%- endfor %}</FETCH>
                         {% endif %}
                     </COLLECTION>
                     {% for filter in filters %}

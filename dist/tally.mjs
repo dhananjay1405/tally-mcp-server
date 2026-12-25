@@ -11,6 +11,23 @@ nEnv.addFilter('formatDate', (dt, format) => {
     return utility.Date.format(dt, format);
 });
 nEnv.addFilter('escapeDoubleQuotesTDL', escapeDoubleQuotesTDL);
+export function validateGSTINChecksum(gstin) {
+    const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
+    if (!gstinRegex.test(gstin))
+        return false;
+    const gstnCodepointChars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const mod = 36;
+    let factor = 1, sum = 0, checkCodePoint = 0;
+    for (let i = 0; i <= 13; i++) { // iterate over the first 14 characters of the GSTIN
+        let codePoint = gstnCodepointChars.indexOf(gstin.charAt(i));
+        let digit = factor * codePoint;
+        factor = factor === 2 ? 1 : 2;
+        digit = (digit / mod) + (digit % mod);
+        sum += Math.floor(digit);
+    }
+    checkCodePoint = (mod - (sum % mod)) % mod;
+    return gstnCodepointChars.charAt(checkCodePoint) === gstin.charAt(gstin.length - 1);
+}
 export function escapeDoubleQuotesTDL(expr) {
     /*
     Examples:
