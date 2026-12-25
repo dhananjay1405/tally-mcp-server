@@ -645,7 +645,7 @@ export async function registerMcpServer() {
                 targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
                 masters: z.array(z.object({
                     name: z.string().describe('ledger name or updated ledger name for modify / update'),
-                    _name: z.string().optional().describe('old ledger name to modify / update, validate if ledger exists using list-master tool with collection as ledger'),
+                    _name: z.string().optional().describe('old ledger name to modify / update, validate if ledger exists using list-master tool with collection as ledger and pass it exactly as returned, including line break or tab if any'),
                     parent: z.string().optional().describe('group name for the ledger, validate if group exists using list-master tool with collection as group'),
                     openingBalance: z.number().optional().describe('optional opening balance for the ledger debit is negative and credit is positive'),
                     isBillWise: z.boolean().optional().describe('optional billwise or bill by bill tracking is enabled for the ledger, default is false, set it undefined to keep it unchanged'),

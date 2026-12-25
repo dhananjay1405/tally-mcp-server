@@ -68,7 +68,12 @@ class _utility {
          * @returns {string} Un-escaped text
          */
         unescapeHTML(unsafe: string): string {
+            // numeric character references e.g. &#13;&#10; which Tally sends for line break inside a name
+            const decodeCharCode = (ref: string, code: number): string => code <= 0x10FFFF ? String.fromCodePoint(code) : ref;
+
             return unsafe
+                .replace(/&#(\d+);/g, (ref, code) => decodeCharCode(ref, parseInt(code, 10)))
+                .replace(/&#x([0-9a-f]+);/gi, (ref, code) => decodeCharCode(ref, parseInt(code, 16)))
                 .replace(/\&amp;/g, "&")
                 .replace(/\&lt;/g, "<")
                 .replace(/\&gt;/g, ">")

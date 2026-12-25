@@ -17,6 +17,10 @@ nEnv.addFilter('formatDate', (dt: Date, format: string) => {
 });
 nEnv.addFilter('escapeDoubleQuotesTDL', escapeDoubleQuotesTDL);
 
+// extend built-in escape filter to send line break, tab, etc as character reference (e.g. &#13;&#10;), since XML converts them to space inside an attribute like NAME="..."
+const escapeBuiltIn = nEnv.getFilter('escape');
+nEnv.addFilter('escape', (value: any) => escapeBuiltIn(value).toString().replace(/[\x00-\x1F]/g, (c: string) => `&#${c.charCodeAt(0)};`));
+
 export function validateGSTINChecksum(gstin: string): boolean {
     const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
 
@@ -45,6 +49,7 @@ export function escapeDoubleQuotesTDL(expr: string): string {
     8X"Y = "8X" + $$StrByCharCode:34 + "Y"
     "8X3 = $$StrByCharCode:34 + "8X3"
     8X3" = "8X3" + $$StrByCharCode:34
+    8X3{CR}{LF} = ("8X3" + $$StrByCharCode:13 + $$StrByCharCode:10)
     */
 
     let retval = expr;
@@ -54,7 +59,9 @@ export function escapeDoubleQuotesTDL(expr: string): string {
     retval = retval.replace(/\</g, '&lt;');
     retval = retval.replace(/\>/g, '&gt;');
 
-    if (!retval.includes('"')) // no double quotes, safe to wrap in double quotes
+    if (/[\x00-\x1F]/.test(retval)) // line break, tab, etc cannot be matched inside quotes, so concatenate them (and double quotes) with the string parts using $$StrByCharCode
+        retval = '(' + retval.split(/(["\x00-\x1F])/).filter(part => part !== '').map(part => /^["\x00-\x1F]$/.test(part) ? `$$StrByCharCode:${part.charCodeAt(0)}` : `"${part}"`).join(' + ') + ')';
+    else if (!retval.includes('"')) // no double quotes, safe to wrap in double quotes
         retval = `"${retval}"`;
     else if (retval.includes('"') && !retval.includes(`'`)) // contains double quotes but no single quotes, safe to wrap in single quotes
         retval = `'${retval}'`;
