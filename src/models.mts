@@ -29,6 +29,7 @@ export interface TallyStaticVariable {
 export interface TallyFieldDefinition {
     name: string;
     datatype: string;
+    isPII?: boolean; // Indicates if the field contains Personally Identifiable Information (PII)
     expression?: string;
     description?: string;
 }

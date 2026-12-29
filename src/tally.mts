@@ -9,13 +9,12 @@ const tally_port = parseInt(process.env.TALLY_PORT || '9000'); // default to 900
 const tally_host = process.env.TALLY_HOST || 'localhost'; // default to localhost
 const lstPullReport: m.ModelPullReportInfo[] = lstReportConfig;
 
-
-
 const nEnv = new nunjucks.Environment(null, { autoescape: false });
 nEnv.addFilter('formatDate', (dt: Date, format: string) => {
     return utility.Date.format(dt, format);
 });
 nEnv.addFilter('escapeDoubleQuotesTDL', escapeDoubleQuotesTDL);
+nEnv.addFilter('escapeHTML', utility.String.escapeHTML);
 
 export function validateGSTINChecksum(gstin: string): boolean {
     const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
@@ -81,6 +80,11 @@ export function renameObjectArrayProperties(source: any[], keyMap: Map<string, s
         }
         return renamed;
     });
+}
+
+export async function validateCompanyExists(targetCompany: string): Promise<boolean> {
+    let lstCompanyNames = await queryCollection('Company', ['Name'], new Map<string, string>()); // do not send any company name as it will break company preceeding company selection action (if any)
+    return lstCompanyNames.some(item => item.Name === targetCompany);
 }
 
 export async function validateVoucherTypeParent(lstVoucherType: string[], targetParent: string, targetCompany?: string): Promise<string[]> {
@@ -242,7 +246,7 @@ export async function queryCollection(targetCollection: string, lstFields: strin
                     let _value = rowObj[field.name.toUpperCase()].toString();
                     let value: number | string | boolean | Date | null | undefined = undefined;
                     if (field.datatype == 'boolean')
-                        value = _value == 'Yes';
+                        value = _value == '1';
                     else if (field.datatype == 'number' || field.datatype == 'amount' || field.datatype == 'quantity' || field.datatype == 'rate')
                         value = parseFloat(_value);
                     else if (field.datatype == 'date')
@@ -489,7 +493,7 @@ function extractReport(reportConfig: m.ModelPullReportInfo, reportInputParams: M
             retval.data = data;
 
         } catch (err) {
-            throw err;
+            reject(err);
         } finally {
             resolve(retval);
         }

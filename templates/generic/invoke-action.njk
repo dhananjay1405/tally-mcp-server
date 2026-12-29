@@ -12,7 +12,7 @@
 					<REPORT NAME="MyTallyLiveReport">
 						<USE>{{ targetReport }}</USE>
                         {% for variable in variables %}
-						<SET>{{ variable.name }} : "{{ variable.value | escape }}"</SET>
+						<SET>{{ variable.name }} : "{{ variable.value }}"</SET>
                         {% endfor %}
 					</REPORT>
 				</TDLMESSAGE>

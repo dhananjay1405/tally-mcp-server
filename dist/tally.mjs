@@ -11,6 +11,7 @@ nEnv.addFilter('formatDate', (dt, format) => {
     return utility.Date.format(dt, format);
 });
 nEnv.addFilter('escapeDoubleQuotesTDL', escapeDoubleQuotesTDL);
+nEnv.addFilter('escapeHTML', utility.String.escapeHTML);
 export function validateGSTINChecksum(gstin) {
     const gstinRegex = /^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/;
     if (!gstinRegex.test(gstin))
@@ -64,6 +65,10 @@ export function renameObjectArrayProperties(source, keyMap) {
         }
         return renamed;
     });
+}
+export async function validateCompanyExists(targetCompany) {
+    let lstCompanyNames = await queryCollection('Company', ['Name'], new Map()); // do not send any company name as it will break company preceeding company selection action (if any)
+    return lstCompanyNames.some(item => item.Name === targetCompany);
 }
 export async function validateVoucherTypeParent(lstVoucherType, targetParent, targetCompany) {
     let retval = []; // invalid ledgers
@@ -196,7 +201,7 @@ export async function queryCollection(targetCollection, lstFields, lstFilters, t
                     let _value = rowObj[field.name.toUpperCase()].toString();
                     let value = undefined;
                     if (field.datatype == 'boolean')
-                        value = _value == 'Yes';
+                        value = _value == '1';
                     else if (field.datatype == 'number' || field.datatype == 'amount' || field.datatype == 'quantity' || field.datatype == 'rate')
                         value = parseFloat(_value);
                     else if (field.datatype == 'date')
@@ -415,7 +420,7 @@ function extractReport(reportConfig, reportInputParams) {
             retval.data = data;
         }
         catch (err) {
-            throw err;
+            reject(err);
         }
         finally {
             resolve(retval);
