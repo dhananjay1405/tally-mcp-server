@@ -15,14 +15,14 @@
             <REQUESTDATA>
                 {% for master in masters %}
                 <TALLYMESSAGE>
-                    <LEDGER NAME="{{ master._name or master.name | escape }}" ACTION="Create">
+                    <LEDGER NAME="{{ (master._name or master.name) | escapeHTML }}" ACTION="Create">
                         <LANGUAGENAME.LIST>
                             <NAME.LIST>
-                                <NAME>{{ master.name | escape }}</NAME>
+                                <NAME>{{ master.name | escapeHTML }}</NAME>
                             </NAME.LIST>
                         </LANGUAGENAME.LIST>
                         {% if master.parent %}
-                        <PARENT>{{ master.parent | escape }}</PARENT>
+                        <PARENT>{{ master.parent | escapeHTML }}</PARENT>
                         {% endif %}
                         {% if master.openingBalance != undefined %}
                         <OPENINGBALANCE>{{ master.openingBalance }}</OPENINGBALANCE>
@@ -36,6 +36,11 @@
                         {% if master.mailingDetails %}
                         <LEDMAILINGDETAILS.LIST>
                             <APPLICABLEFROM>{{ master.mailingDetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>
+                            {% if master.mailingDetails.address != undefined %}
+                            <ADDRESS.LIST TYPE="String">
+                                <ADDRESS>{{ master.mailingDetails.address | escape }}</ADDRESS>
+                            </ADDRESS.LIST>
+                            {% endif %}
                             {% if master.mailingDetails.name != undefined %}
                             <MAILINGNAME>{{ master.mailingDetails.name | escape }}</MAILINGNAME>
                             {% endif %}
@@ -45,6 +50,7 @@
                             <PINCODE>{{ master.mailingDetails.pincode | escape }}</PINCODE>
                             {% endif %}
                         </LEDMAILINGDETAILS.LIST>
+                        {% endif %}
                         {% if master.gstRegistrationDetails %}
                         <LEDGSTREGDETAILS.LIST>
                             <APPLICABLEFROM>{{ master.gstRegistrationDetails.applicableFrom | formatDate("yyyyMMdd") }}</APPLICABLEFROM>

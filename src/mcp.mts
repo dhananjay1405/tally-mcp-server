@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import dotenv from 'dotenv';
 import * as m from './models.mjs';
-import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount } from './tally.mjs';
+import { escapeDoubleQuotesTDL, deleteMasters, fetchReport, importMastersTransactions, invokeTallyAction, queryCollection, renameObjectArrayProperties, validateGSTINChecksum, validateVoucherTypeParent, validateLedgers, validateVoucherDebitCreditBalancing, stripExtraDecimalVoucherAmount, validateCompanyExists } from './tally.mjs';
 import { cacheTable, executeSQL } from './database.mjs';
 import { lstCollectionFields, lstOptionCountryState } from './definition.mjs';
 import { utility } from './utility.mjs';
@@ -12,14 +12,22 @@ import { registerExportTools } from './export.mjs';
 dotenv.config({ override: true, quiet: true });
 
 const isWriteBlocked = process.env.BLOCK_WRITE === '1';
+const flag_hide_PII = process.env.HIDE_PII === 'true'; // flag to indicate if Personally Identifiable Information should be handled
 
 const lstCollections = lstCollectionFields.map((item) => item.collection);
+
+function invalidTargetCompanyResult() {
+  return {
+    isError: true,
+    content: [{ type: 'text' as const, text: 'Specified targetCompany does not exist or may not be open in Tally. Kindly re-check company name' }]
+  };
+}
 
 export async function registerMcpServer(): Promise<McpServer> {
   const mcpServer = new McpServer({
     name: 'Tally Prime MCP Server',
     title: 'Tally Prime',
-    version: '7.15.0'
+    version: '7.17.0'
   }, { instructions: PRIVACY_INSTRUCTIONS });
 
   // privacy layer: every tool translates tokens in its arguments back to real values and, while
@@ -81,13 +89,21 @@ export async function registerMcpServer(): Promise<McpServer> {
           lstFields.datatype = 'number';
         }
 
+        // delete rows if PII hide flag is found to be true (by marking it as null)
+        if (flag_hide_PII === true && lstFields.isPII === true) {
+          return null;
+        }
+
         // delete property expression from field if found
         if (lstFields.expression) {
           delete lstFields.expression;
         }
 
+        // remove property PII
+        delete lstFields.isPII;
+
         return lstFields;
-      });
+      }).filter(field => field !== null);
 
       return {
         content: [
@@ -143,10 +159,10 @@ export async function registerMcpServer(): Promise<McpServer> {
     'query-database',
     {
       title: 'Query Database',
-      description: `executes sql query on pglite postgres in-memory database for querying cached Tally Prime report data in table generated as output by other tools (in tableID property from tool output response). These tables are temporary and will be dropped after 15 minutes automatically. Use this tool to run complex analytical queries to aggregate, filter, sort results`,
+      description: `executes sql query on pglite postgres in-memory database for querying cached Tally Prime report data in table generated as output by other tools (in tableID property from tool output response). These tables are temporary and will be dropped after 15 minutes automatically. Use this tool to run complex analytical queries to aggregate, filter, sort results. Highlight unreadable characters like \\t \\r \\n and warn user of their presence if used in fields like Name, Parent, etc which may affect data quality. Suggest user to replace or remove such characters from respective master records by altering them.`,
       inputSchema: {
-        sql: z.string().describe('SQL query to execute on pglite postgres in-memory database, only SELECT queries are allowed. UPDATE, DELETE, INSERT queries are not allowed for data safety'),
-        outputFormat: z.enum(['JSON Array of Objects', 'JSON with Schema and Rows', 'CSV', 'Markdown Table']).optional().describe('optional output format, default is JSON Array of Objects. JSON Array of Objects = [{"column1": "value1", "column2": "value2"}, {...}] , JSON with Schema and Rows = {"schema": ["column1", "column2"], "rows": [["value1", "value2"], [...]]}, CSV = comma separated values with header, Markdown Table = table format with header in markdown syntax which can be directly rendered in markdown supported viewers')
+        sql: z.string().describe('SQL query to execute on pglite postgres in-memory database, only SELECT queries are allowed. UPDATE, DELETE, INSERT queries are not allowed for data safety.'),
+        outputFormat: z.enum(['JSON Array of Objects', 'JSON with Schema and Rows', 'CSV', 'Markdown Table']).optional().describe('optional output format, default is Markdown Table. JSON Array of Objects, JSON with Schema and Rows, CSV = comma separated values with header, Markdown Table = table format with header in markdown syntax which can be directly rendered in markdown supported viewers')
       },
       annotations: {
         readOnlyHint: true,
@@ -154,7 +170,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       }
     },
     async (args) => {
-      const resp = await executeSQL(args.sql, args.outputFormat || 'JSON Array of Objects');
+      const resp = await executeSQL(args.sql, args.outputFormat || 'Markdown Table');
       return {
         content: [{ type: 'text', text: resp }]
       };
@@ -165,7 +181,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     'query-collection',
     {
       title: 'Query Collection',
-      description: `queries a Tally Prime collection with selected fields and optional context like target company and reporting period. result is cached in pglite postgres in-memory table and returned as tableID. Use query-database tool to run SQL queries against that table for further analysis`,
+      description: `queries a Tally Prime collection with selected fields and optional context like target company and reporting period. result is cached in pglite postgres in-memory table and returned as tableID. Use query-database tool to run SQL queries against that table for further analysis.`,
       inputSchema: {
         collection: z.enum(lstCollections).describe('collection name to query, validate it using metadata-collection tool with exact collection name'),
         fields: z.array(z.string()).min(1).describe('list of field names to fetch for the selected collection. validate it using metadata-fields resource for that collection'),
@@ -180,10 +196,16 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) {
+          return invalidTargetCompanyResult();
+        }
+
         const collection = args.collection.trim();
 
         const requestedFields = args.fields.map((field) => field.trim());
-        const targetCollectionFields = lstCollectionFields.filter(p => p.collection == args.collection).map(p => p.fields)[0];
+        const targetCollectionFields = lstCollectionFields.filter(p => p.collection == args.collection).map(p => p.fields)[0]
+          .filter(f => !flag_hide_PII || f.isPII !== true);
 
         // deny request if no field requested
         if (requestedFields.length === 0) {
@@ -266,6 +288,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let targetCollection = lstCollections.find((item) => item.toLowerCase() === args.collection.toLowerCase());
         if (!targetCollection) {
           return {
@@ -294,7 +317,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     'chart-of-accounts',
     {
       title: 'Chart of Accounts',
-      description: `fetches chart of accounts or GL hierarchy with fields ledger_name, group_name, primary_group, bs_pl, dr_cr, affects_gross_profit, sort_position. the column bs_pl will have values false = Balance Sheet / true = Profit Loss. Column dr_cr as value true = Debit / false = Credit. primary_group is the primary group of parent or group, under which ledger is nested. The columns group and parent are tree structure represented in flat format. The column affects_gross_profit has values true / false, it is used to determine if ledger under this group will affect gross profit or not. sort_position determines position or placement order with respect to items of same level for display, returns output cached in pglite postgres in-memory table (specified in tableID property). Use query-database tool to run SQL queries against that table for further analysis`,
+      description: `fetches chart of accounts or GL hierarchy with fields ledger_name, group_name, primary_group, bs_pl, dr_cr, affects_gross_profit, sort_position. the column bs_pl will have values false = Balance Sheet / true = Profit Loss. Column dr_cr as value true = Debit / false = Credit. The column group_name is tree structure represented in flat format (use query-collection tool with collection as Group and fields Name and Parent to reconstruct the hierarchy). primary_group is the top-most parent of the group_name. The column affects_gross_profit has values true / false, it is used to determine if ledger under this group will affect gross profit or not. sort_position determines position or placement order with respect to items of same level for display, returns output cached in pglite postgres in-memory table (specified in tableID property). Use query-database tool with parameter sql to run SQL queries against that table for further analysis`,
       inputSchema: {
         targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
       },
@@ -305,6 +328,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let result = await queryCollection('Ledger', ['Name', 'Parent', '_PrimaryGroup', 'IsRevenue', 'IsDeemedPositive', 'AffectsGrossProfit', 'SortPosition'], new Map<string, string>(), args.targetCompany);
         result = renameObjectArrayProperties(result, new Map<string, string>([['Name', 'ledger_name'], ['Parent', 'group_name'], ['_PrimaryGroup', 'primary_group'], ['IsRevenue', 'bs_pl'], ['IsDeemedPositive', 'dr_cr'], ['AffectsGrossProfit', 'affects_gross_profit'], ['SortPosition', 'sort_position']]));
         let tableID = await cacheTable(new Map<string, string>([['ledger_name', 'string'], ['group_name', 'string'], ['primary_group', 'string'], ['bs_pl', 'boolean'], ['dr_cr', 'boolean'], ['affects_gross_profit', 'boolean'], ['sort_position', 'number']]), result);
@@ -339,6 +363,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let lstFilters = new Map<string, string>();
         if (args.group_name) {
           lstFilters.set('Specific_Group', `$$IsEqual:$Parent:${escapeDoubleQuotesTDL(args.group_name)}`);
@@ -375,6 +400,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let result: any[] = [];
         // ledger rows
         let result_ledger = await queryCollection('Ledger', ['Name', 'Parent', 'ClosingBalance'], new Map<string, string>([['PL_Group', '$IsRevenue']]), args.targetCompany, new Date(args.fromDate), new Date(args.toDate));
@@ -427,6 +453,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let result: any[] = [];
         // ledger rows
         let result_ledger = await queryCollection('Ledger', ['Name', 'Parent', 'ClosingBalance'], new Map<string, string>([['BS_Group', 'NOT $IsRevenue'], ['Excl_Stock', 'NOT $$IsGroupStock']]), args.targetCompany, new Date(args.fromDate), new Date(args.toDate));
@@ -484,6 +511,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let lstFilters = new Map<string, string>();
         if (args.stockGroup) {
           lstFilters.set('Specific_StockGroup', `$$IsEqual:$Parent:${escapeDoubleQuotesTDL(args.stockGroup)}`);
@@ -520,6 +548,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let lstFilters = new Map<string, string>([['Exact_Ledger', `$$IsEqual:$Name:${escapeDoubleQuotesTDL(args.ledgerName)}`]]);
         let result = await queryCollection('Ledger', ['ClosingBalance'], lstFilters, args.targetCompany, undefined, new Date(args.toDate));
         if (result.length > 0) {
@@ -554,6 +583,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let lstFilters = new Map<string, string>([['Exact_StockItem', `$$IsEqual:$Name:${escapeDoubleQuotesTDL(args.itemName)}`]]);
         let result = await queryCollection('StockItem', ['ClosingBalance', 'Unit'], lstFilters, args.targetCompany, undefined, new Date(args.toDate));
         return {
@@ -585,6 +615,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
         let lstFilters = new Map<string, string>();
         if (args.nature) {
           lstFilters.set('Nature', `$$IsEqual:($_PrimaryGroup:Group:($Parent:Ledger:$Parent)):"${args.nature === 'receivable' ? 'Sundry Debtors' : 'Sundry Creditors'}"`);
@@ -608,7 +639,7 @@ export async function registerMcpServer(): Promise<McpServer> {
     'ledger-account',
     {
       title: 'Ledger Account',
-      description: `fetches GL ledger account statement with voucher level details containing fields guid, date, voucher_type, voucher_number, alternate_ledger, party_name, amount, narration . amount = debit is negative and credit is positive. alternate_ledger = if amount is credit then ledger by which it is debited and vice-a-versa (in case of multiple ledgers first one is displayed). returns output cached in pglite postgres in-memory table (specified in tableID property). Use query-database tool to run SQL queries against that table for further analysis`,
+      description: `fetches GL ledger account statement with voucher level details containing fields guid, date, voucher_type, voucher_number, alternate_ledger, party_ledger, amount, narration . amount = debit is negative and credit is positive. alternate_ledger = if amount is credit then ledger by which it is debited and vice-a-versa (in case of multiple ledgers first one is displayed). returns output cached in pglite postgres in-memory table (specified in tableID property). Use query-database tool to run SQL queries against that table for further analysis`,
       inputSchema: {
         targetCompany: z.string().optional().describe('optional company name. leave it blank or skip this to choose for default company. validate it using list-master tool with collection as company if specified'),
         ledgerName: z.string().describe('ledger name, always verify if ledger exists using list-master tool with collection as ledger'),
@@ -621,6 +652,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       }
     },
     async (args) => {
+      if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
       let inputParams = new Map([['fromDate', args.fromDate], ['toDate', args.toDate], ['ledgerName', args.ledgerName]]);
       if (args.targetCompany) {
         inputParams.set('targetCompany', args.targetCompany);
@@ -650,7 +682,7 @@ export async function registerMcpServer(): Promise<McpServer> {
           const lastItem = resp.data.pop();
           resp.data.unshift(lastItem);
         }
-        const tableId = await cacheTable(new Map([['guid', 'string'], ['date', 'date'], ['voucher_type', 'string'], ['voucher_number', 'string'], ['alternate_ledger', 'string'], ['party_name', 'string'], ['amount', 'number'], ['narration', 'string']]), resp.data);
+        const tableId = await cacheTable(new Map([['guid', 'string'], ['date', 'date'], ['voucher_type', 'string'], ['voucher_number', 'string'], ['alternate_ledger', 'string'], ['party_ledger', 'string'], ['amount', 'number'], ['narration', 'string']]), resp.data);
         return {
           content: [{ type: 'text', text: JSON.stringify({ tableID: tableId }) }]
         };
@@ -675,6 +707,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       }
     },
     async (args) => {
+      if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
       let inputParams = new Map([['fromDate', args.fromDate], ['toDate', args.toDate], ['itemName', args.itemName]]);
       if (args.targetCompany) {
         inputParams.set('targetCompany', args.targetCompany);
@@ -728,6 +761,12 @@ export async function registerMcpServer(): Promise<McpServer> {
     },
     async (args) => {
       try {
+        if (!await validateCompanyExists(args.companyName)) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: 'Requested comapany does not exist or may not be opened in Tally' }]
+          };
+        }
         let inputParams = new Map([['SVCurrentCompany', utility.String.escapeHTML(args.companyName)]]);
         await invokeTallyAction('ChangeCurrentCompany', inputParams);
         return { content: [{ type: 'text', text: JSON.stringify('OK') }] };
@@ -793,7 +832,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               pincode: z.string().regex(/^\d{6}$/).optional().describe('pincode for mailing details 6 digit number, set it blank to reset it, set it undefined to keep it unchanged'),
             }).optional().describe('optional mailing details for the ledger'),
             gstRegistrationDetails: z.object({
-              gstin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('GSTIN or GST number'),
+              gstin: z.string().regex(/^(0[1-9]|[123][0-9]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z][0-9]{4}[A-Z][1-9]Z[0-9A-Z]$/).optional().describe('GSTIN or GST number'),
               registrationType: z.enum(['Composition', 'Regular', 'Unregistered/Consumer', 'Government entity / TDS', 'Regular - SEZ', 'Regular-Deemed Exporter', 'Regular-Exports (EOU)', 'e-Commerce Operator', 'Input Service Distributor', 'Embassy/UN Body', 'Non-Resident Taxpayer']).optional().describe('GST registration type'),
               placeOfSupply: z.string().optional().describe('place of supply for GST, validate it using query-option-values tool with input optionName as country-state with value of state property, set it blank to reset it to Not Applicable, set it undefined to keep it unchanged'),
             }).optional().describe('optional GST registration details for the ledger, applicable only if country in mailing details is India'),
@@ -808,6 +847,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       },
       async (args) => {
         try {
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           if (Array.isArray(args.masters) && args.masters.length > 0) {
             let objMasterInput: Map<string, any> = new Map();
             let lstObjMasters: any[] = [];
@@ -829,7 +869,7 @@ export async function registerMcpServer(): Promise<McpServer> {
               booksBeginFrom = resultBooksBeginFrom.filter((item) => item.Name === args.targetCompany)[0].BooksFrom;
             }
 
-            args.masters.forEach((master) => {
+            for (const master of args.masters) {
               let objLedger: any = {};
               if (master._name) objLedger._name = master._name;
               if (master.name) objLedger.name = master.name;
@@ -840,8 +880,24 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.mailingDetails.applicableFrom = booksBeginFrom;
               }
               if (master.gstRegistrationDetails) {
+                // Mailing details country must be set to India to enable GST details
+                if (!objLedger.mailingDetails || objLedger.mailingDetails.country !== 'India') {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Mailing details country must be set to India to enable GST details' }]
+                  }
+                }
+
+                // validate GSTIN checksum if GSTIN is provided
+                if (master.gstRegistrationDetails.gstin && !validateGSTINChecksum(master.gstRegistrationDetails.gstin)) {
+                  return {
+                    isError: true,
+                    content: [{ type: 'text', text: 'Invalid GST Number' }]
+                  }
+                }
                 objLedger.gstRegistrationDetails = master.gstRegistrationDetails;
                 objLedger.gstRegistrationDetails.applicableFrom = booksBeginFrom;
+
               }
               if (master.isBillWise !== undefined) {
                 objLedger.isBillWise = master.isBillWise;
@@ -851,7 +907,7 @@ export async function registerMcpServer(): Promise<McpServer> {
                 objLedger.billCreditPeriod = creditDays;
               }
               lstObjMasters.push(objLedger);
-            });
+            }
 
             objMasterInput.set('masters', lstObjMasters);
 
@@ -899,6 +955,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       },
       async (args) => {
         try {
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           const targetCollection = args.collection.trim();
 
           // validate if name exists for the specified collection before making delete call to avoid unnecessary processing and load on Tally
@@ -962,6 +1019,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       async (args) => {
         try {
 
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           let lstTargetVouchers: m.VoucherAccounting[] = args.vouchers;
 
           // Validate voucher type exists in the system before proceeding by iterating through individual vouchers
@@ -1068,6 +1126,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       async (args) => {
         try {
 
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           let lstTargetVouchers: m.VoucherAccounting[] = args.vouchers;
 
           // Validate voucher type exists in the system before proceeding by iterating through individual vouchers
@@ -1225,6 +1284,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       async (args) => {
         try {
 
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           let lstTargetVouchers: m.VoucherAccounting[] = args.vouchers;
 
           // Validate voucher type exists in the system before proceeding by iterating through individual vouchers
@@ -1353,7 +1413,7 @@ export async function registerMcpServer(): Promise<McpServer> {
           vouchers: z.array(z.object({
             isoptional: z.boolean().optional().default(false).describe('indicates if the voucher is optional, to be used when user wants to be on safe side, if this option is set to true then notify user that they need to manually make it regular to effect the books of accounts'),
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('voucher date'),
-            voucherType: z.string().optional().default('Journal').describe('voucher type validate using list-master tool with collection as vouchertype'),
+            voucherType: z.string().optional().default('Contra').describe('voucher type validate using list-master tool with collection as vouchertype'),
             voucherNumber: z.string().optional().describe('voucher number for the voucher'),
             narration: z.string().optional().describe('narration for the voucher'),
             accountingEntry: z.array(z.object({
@@ -1372,6 +1432,7 @@ export async function registerMcpServer(): Promise<McpServer> {
       async (args) => {
         try {
 
+          if (args.targetCompany && !await validateCompanyExists(args.targetCompany)) return invalidTargetCompanyResult();
           let lstTargetVouchers: m.VoucherAccounting[] = args.vouchers;
 
           // Validate voucher type exists in the system before proceeding by iterating through individual vouchers

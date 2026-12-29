@@ -1,5 +1,32 @@
 # Release History
 
+### Version: v7.17 [29-Dec-2026]
+
+Fixed:
+* [#68](https://github.com/dhananjay1405/tally-mcp-server/issues/68) Fields of type boolean or logical (Yes/No) were not being parsed correctly from Tally XML response resulting to every value being reported as false. This was affecting charts of accounts, and other tools where logical value was used.
+* [#71](https://github.com/dhananjay1405/tally-mcp-server/issues/71) Optional and Cancelled voucher were not shown correctly due to logical datatype parsing issue.
+* [#74](https://github.com/dhananjay1405/tally-mcp-server/issues/74) **Contra** voucher type was being treated as *Journal* due to incorrect value specified in tool input schema.
+* [#72](https://github.com/dhananjay1405/tally-mcp-server/issues/72) Tool set-company was displaying result OK, even when the company was not found open in Tally. Validation for checking company is now in place.
+* [#76](https://github.com/dhananjay1405/tally-mcp-server/issues/76) Every tool (where targetCompany was defined optional) was throwing XML to Tally without validating if that company is open in Tally. Now validation checks have been enforced with error returned by tool if company is not found.
+* [#61](https://github.com/dhananjay1405/tally-mcp-server/issues/61) Unreadable characters like TAB / CR / LF which enter into the fields of Tally mainly due to copy-pasting values from Word (multi-line text) or Excel (multi cell) were not parsed correctly due to which few tools were breaking. Parsing was fixed for it. Also, hint is added in the tool for warning user of data quality issues which can be used for fixing them.
+* [#75](https://github.com/dhananjay1405/tally-mcp-server/issues/75) If Tally connection is lost the tool was not receiving error leading to tool call being shown as false success.
+* Tool *ledger-account* was not displaying party_ledger due to incorrect field name passed to database
+
+Added:
+* [#60](https://github.com/dhananjay1405/tally-mcp-server/issues/60) Ability to hide the fields of nature PII (Personally Identifiable Information) or sensitive data from the code itself using environment variable HIDE_PII. Just set this to true which will force MCP Server to not even list the fields marked as PII in collection fields definition. In the event of forcefully request by LLM, tool will simply answer field not found. 
+
+### Version: v7.16 [24-Dec-2026]
+
+Fixed:
+* Address field captured by tool *ledger-create-update* was not implemented in Tally XML request due to which it was getting ommited, now included
+* Fields were not getting fetched due to incorrect placement of FETCH XML tag in Tally XML request as pointed out in [#65](https://github.com/dhananjay1405/tally-mcp-server/issues/65)
+* Fields with datatype **quantity** Tail Units were not being handled correctly
+* Autocomplete (or Auto Suggest) of State for respective countries JSON object had a small inconsistency due to which LLM was doing extra work of streamlining it
+* Part Number field was incorrect capturing Base Units as pointed on in [#65](https://github.com/dhananjay1405/tally-mcp-server/issues/65)
+
+Added:
+* Field **Description** and **Notes** added to the collection definition of **Ledger** and **StockItem** for deeper analysis requirements
+
 ### Version: v7.15 [15-Dec-2026]
 
 Fixed:

@@ -50,7 +50,10 @@ class _utility {
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")
                 .replace(/"/g, "&quot;")
-                .replace(/'/g, "&apos;");
+                .replace(/'/g, "&apos;")
+                .replace(/\t/g, "&#9;")
+                .replace(/\r/g, "&#13;")
+                .replace(/\n/g, "&#10;");
         },
         /**
          * Un-escapes HTMl/XML strings
@@ -66,7 +69,9 @@ class _utility {
                 .replace(/\&lt;/g, "<")
                 .replace(/\&gt;/g, ">")
                 .replace(/\&quot;/g, "\"")
-                .replace(/\&apos;/g, "'");
+                .replace(/\&apos;/g, "'")
+                .replace(/&#13;/g, "\r")
+                .replace(/&#10;/g, "\n");
         }
     };
     Number = {

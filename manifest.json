@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "tally-mcp-server",
   "display_name": "Tally Prime",
-  "version": "7.15.0",
+  "version": "7.17.0",
   "description": "Expose Tally Prime ERP data to MCP-compatible clients like Claude Desktop",
   "author": {
     "name": "Dhananjay Gokhale",
@@ -26,7 +26,8 @@
       ],
       "env": {
         "TALLY_PORT": "${user_config.TALLY_PORT}",
-        "TALLY_HOST": "${user_config.TALLY_HOST}"
+        "TALLY_HOST": "${user_config.TALLY_HOST}",
+        "HIDE_PII": "${user_config.HIDE_PII}"
       }
     }
   },
@@ -44,6 +45,13 @@
       "description": "Host name or IP address for Tally XML server",
       "required": false,
       "default": "localhost"
+    },
+    "HIDE_PII": {
+      "type": "string",
+      "title": "Hide PII",
+      "description": "Flag to hide PII or sensitive information (specify true to enable it)",
+      "required": false,
+      "default": ""
     }
   },
   "tools": [
@@ -116,7 +124,11 @@
       "description": "create or update ledger master data in Tally Prime, returns success count of created and / or altered records"
     },
     {
-      "name": "journal-voucher",
+      "name": "delete-master",
+      "description": "deletes master data in Tally Prime, returns success count of deleted records"
+    },
+    {
+      "name": "voucher-journal",
       "description": "creates or updates journal vouchers in Tally Prime, returns success count of created and / or altered records"
     },
     {

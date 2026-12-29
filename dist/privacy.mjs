@@ -137,7 +137,8 @@ export function collectionFieldPolicy(collection, field) {
         return tokenPolicy('PHONE');
     if (f === 'gstn' || f.includes('gstin'))
         return tokenPolicy('GSTIN');
-    if (f.includes('narration'))
+    // free text about the party: same treatment as a narration
+    if (f.includes('narration') || (c === 'ledger' && f === 'description'))
         return narrationPolicy();
     if (f.includes('statename') || f === 'placeofsupply')
         return getSettings().state === 'keep' ? KEEP : tokenPolicy('STATE');

@@ -26,12 +26,12 @@ Port = 9000
 
 ## Download
 Avoid cloning repository directly. Utility is available for download (with required dependencies) on below link <br>
-[https://excelkida.com/resource/tally-mcp-server-v7.15.zip](https://excelkida.com/resource/tally-mcp-server-v7.15.zip)
+[https://excelkida.com/resource/tally-mcp-server-v7.17.zip](https://excelkida.com/resource/tally-mcp-server-v7.17.zip)
 
 One-click installer **extension** for **Claude Desktop**<br>
-[https://excelkida.com/resource/tally-mcp-server-v7.15.mcpb](https://excelkida.com/resource/tally-mcp-server-v7.15.mcpb)
+[https://excelkida.com/resource/tally-mcp-server-v7.17.mcpb](https://excelkida.com/resource/tally-mcp-server-v7.17.mcpb)
 
-Last updated: version **7.15** [15-Dec-2026]
+Last updated: version **7.17** [29-Dec-2026]
 
 Refer docs/CHANGELOG.md for details
 
@@ -54,6 +54,7 @@ Implementation was tested on below AI platform
 |Gemini|| :heavy_check_mark: |
 |Grok|| :heavy_check_mark: |
 |Mistral|| :heavy_check_mark: |
+|Sarvam Indus|| :heavy_check_mark: |
 |LM Studio| :heavy_check_mark: ||
 
 
@@ -199,7 +200,7 @@ Runs SQL query on in-memory pglite tables previously created by reporting tools.
 |Argument|Description|
 |--|--|
 |sql|SELECT query only|
-|outputFormat|One of `JSON Array of Objects`, `JSON with Schema and Rows`, `CSV`, `Markdown Table`. Default is JSON Array of Objects which is preferred format|
+|outputFormat|One of `JSON Array of Objects`, `JSON with Schema and Rows`, `CSV`, `Markdown Table`. Default is Markdown Table which is preferred format|
 
 **Output**
 Query result in tab-separated text format.
@@ -671,6 +672,7 @@ End-users are free to hard-code few settings which needs to be applied
 |TALLY_PORT|Port Number of XML Server of Tally (*optional*, default is **9000**)|
 |TALLY_HOST|Host name or IP where XML Server is running (*optional*, default is **localhost**)|
 |BLOCK_WRITE|Controls if MCP completely block access of write functionality. Setting this flag to value **1** will completely hide write functionality tools from the tool list. [ **0 = Allow , 1 = Block** ] (optional, default is **0** i.e. allowed). Not applicable for Claude Desktop (as it offers graphical switch to disable write functionality)|
+|HIDE_PII|Controls if MCP should completely block the sensitive or PII fields from getting listed or queried by LLM. [**true = BLOCK, unspecified = ALLOW**](optional, by default it is ALLOW)|
 |PORT|Tally MCP Server port number. Applicable only if Tally Prime MCP Server is deployed as Remote MCP server (*optional*, default is **3000**). Not applicable for Claude Desktop|
 |MCP_DOMAIN|Domain name of Tally MCP Server website (*optional*, default is https://localhost:9000). Not applicable for Claude Desktop|
 |PASSWORD|Password for the OAuth Login front-end page to authenticate genuine user (kindly set this to some complex password default is **password**). Not applicable for Claude Desktop|

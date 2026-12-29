@@ -22,7 +22,7 @@ original behaviour.
 | Ledgers under Capital Account, Loans, Loans & Advances, Deposits, Branch / Divisions | `CAPITAL_n`, `LOAN_n`, `ADVANCE_n`, `DEPOSIT_n`, `BRANCH_n` |
 | Party names on vouchers that are not known ledgers | `PARTY_n` |
 | Company names | `COMPANY_n` |
-| Narrations | `NARRATION_n` (default), or readable text with names and identifiers inside tokenised (`narration: "redact"`) |
+| Narrations, and ledger descriptions / notes | `NARRATION_n` (default), or readable text with names and identifiers inside tokenised (`narration: "redact"`) |
 | Mailing name, address, pincode, phone / mobile, email, GSTIN fields | `MAILNAME_n`, `ADDRESS_n`, `PINCODE_n`, `PHONE_n`, `EMAIL_n`, `GSTIN_n` |
 | Voucher party (`PartyLedgerName`) and party GSTIN | same tokens as the ledger (`DEBTOR_n`, `CREDITOR_n`, `BANK_n` ...; `PARTY_n` if not a known ledger) and `GSTIN_n` |
 | State on ledgers / company / vouchers (`LedStateName`, `StateName`, `PlaceOfSupply`) | `STATE_n` (default), or real names with `state: "keep"` |
